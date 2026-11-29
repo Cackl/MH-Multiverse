@@ -10,7 +10,9 @@
 
   const VERSIONS = ['1.48', '1.52', '1.53']
 
+  // Shown in the card it is about, or above the list for Add.
   let error = ''
+  let errorId = ''
 
   // Detected versions by exe path. null is not detected.
   let detected: Record<string, string | null> = {}
@@ -39,6 +41,7 @@
       await upsertLinked(l)
     } catch (e) {
       error = String(e)
+      errorId = l.id
     }
   }
 
@@ -61,6 +64,7 @@
       await activateLinked(id)
     } catch (e) {
       error = String(e)
+      errorId = id
     }
   }
 
@@ -75,6 +79,7 @@
       await deleteLinked(l.id)
     } catch (e) {
       error = String(e)
+      errorId = l.id
     }
   }
 </script>
@@ -84,7 +89,7 @@
   <button class="btn btn-sm btn-outline" on:click={add}>Add version</button>
 </div>
 
-{#if error}
+{#if error && !$appConfig.linked.some(l => l.id === errorId)}
   <div class="lv-error">{error}</div>
 {/if}
 
@@ -143,6 +148,8 @@
       {:else}
         <button class="btn btn-sm btn-outline" on:click={() => remove(l)}>Remove</button>
       {/if}
+
+      {#if error && errorId === l.id}<div class="lv-error">{error}</div>{/if}
     </div>
   </IntegrationCard>
 {/each}
@@ -173,6 +180,7 @@
   .lv-edit .field-label { margin-bottom: 0; }
   .lv-name-input { font-family: var(--font-body); }
   .lv-select { justify-self: start; }
+  .lv-edit .lv-error { grid-column: 1 / -1; }
   .lv-error {
     font-size: 12px;
     color: var(--text-error);

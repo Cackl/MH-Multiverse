@@ -11,7 +11,17 @@ pub(crate) fn check_server_exe(server_exe: &str) -> Result<(), String> {
     if server_exe.is_empty() || server_dir(server_exe)?.join("MHServerEmu.dll").is_file() {
         return Ok(());
     }
-    Err("This isn't the MHServerEmu server. Pick MHServerEmu.exe from the folder that has MHServerEmu.dll.".into())
+    Err("MHServerEmu not detected. Select MHServerEmu.exe instead".into())
+}
+
+/// Refuses the server picked as the game, the other half of `check_server_exe`.
+pub(crate) fn check_game_exe(game_exe: &str) -> Result<(), String> {
+    match Path::new(game_exe).parent() {
+        Some(dir) if dir.join("MHServerEmu.dll").is_file() => {
+            Err("MHServerEmu detected. Select the game exe instead".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Returns the directory containing `server_exe`.
