@@ -531,6 +531,7 @@ pub fn activate_linked(app: tauri::AppHandle, id: String) -> Result<AppConfig, S
 
 #[tauri::command]
 pub fn upsert_linked(app: tauri::AppHandle, install: LinkedInstall) -> Result<AppConfig, String> {
+    crate::paths::check_server_exe(&install.server_exe)?;
     let mut config = load_config(&app);
     let switches = upsert_linked_in(&mut config, install);
     if switches {
@@ -640,6 +641,7 @@ pub fn set_game_exe(app: tauri::AppHandle, path: String) -> Result<AppConfig, St
 
 #[tauri::command]
 pub fn set_server_exe(app: tauri::AppHandle, path: String) -> Result<AppConfig, String> {
+    crate::paths::check_server_exe(&path)?;
     ensure_server_stopped(&app)?;
     let mut config = load_config(&app);
     config.server_exe = path.clone();

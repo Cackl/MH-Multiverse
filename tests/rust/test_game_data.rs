@@ -38,3 +38,18 @@ fn creates_the_server_folder_and_finds_the_client_data_above_the_exe() {
     assert_eq!(copy_missing(&data, &to).unwrap(), FILES.to_vec());
     assert!(missing_in(&to).is_empty());
 }
+
+#[test]
+fn a_client_picked_as_the_server_is_refused_and_gets_no_files() {
+    let client = tempfile::tempdir().unwrap();
+    let exe = client.path().join("MarvelHeroesOmega.exe");
+    std::fs::write(&exe, "").unwrap();
+    let exe = exe.to_string_lossy().to_string();
+
+    assert!(crate::paths::check_server_exe(&exe).is_err());
+    assert!(server_game_dir(&exe).is_err());
+    assert!(crate::paths::check_server_exe("").is_ok());
+
+    std::fs::write(client.path().join("MHServerEmu.dll"), "").unwrap();
+    assert!(crate::paths::check_server_exe(&exe).is_ok());
+}
