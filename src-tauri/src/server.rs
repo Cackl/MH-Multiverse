@@ -587,6 +587,8 @@ pub async fn start_server(
     if !std::path::Path::new(&server_exe).is_file() {
         return Err(format!("Server executable not found: {server_exe}"));
     }
+    // A config saved before the pickers checked it may still hold the client.
+    crate::paths::check_server_exe(&server_exe)?;
 
     // Pre-check: verify the WebFrontend port is available before attempting to spawn.
     // TcpStream::connect_timeout is used as a probe — a successful connection means
