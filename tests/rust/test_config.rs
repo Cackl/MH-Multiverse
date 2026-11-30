@@ -15,6 +15,20 @@ fn encrypt_decrypt_round_trip() {
 }
 
 #[test]
+fn an_unreadable_saved_password_asks_for_it_again() {
+    let (enc, nonce) = encrypt_password("s3cret-password").unwrap();
+    let short_nonce = B64.encode(&B64.decode(&nonce).unwrap()[..8]); // used to panic
+    let mut other = B64.decode(&enc).unwrap();
+    other[0] ^= 1; // as if encrypted with another key
+    let other = B64.encode(&other);
+
+    for (e, n) in [(enc.as_str(), short_nonce.as_str()), ("not base64!", nonce.as_str()),
+                   (enc.as_str(), "not base64!"), (other.as_str(), nonce.as_str())] {
+        assert_eq!(decrypt_password(e, n).unwrap_err(), UNREADABLE_PASSWORD, "{e} {n}");
+    }
+}
+
+#[test]
 fn empty_password_stays_empty() {
     assert_eq!(encrypt_password("").unwrap(), (String::new(), String::new()));
     assert_eq!(decrypt_password("", "").unwrap(), "");
