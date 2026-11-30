@@ -296,6 +296,10 @@ pub fn decrypt_password(enc: &str, nonce_b64: &str) -> Result<String, String> {
         .map_err(|e| format!("Ciphertext decode failed: {e}"))?;
     let nonce_bytes = B64.decode(nonce_b64)
         .map_err(|e| format!("Nonce decode failed: {e}"))?;
+    // from_slice panics on a wrong length, which a hand-edited config can have.
+    if nonce_bytes.len() != 12 {
+        return Err("The saved password can't be read. Enter it again in Edit Server.".into());
+    }
     let nonce = Nonce::from_slice(&nonce_bytes);
     let plaintext = cipher
         .decrypt(nonce, ciphertext.as_ref())

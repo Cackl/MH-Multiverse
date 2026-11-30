@@ -15,6 +15,13 @@ fn encrypt_decrypt_round_trip() {
 }
 
 #[test]
+fn a_nonce_of_the_wrong_length_is_an_error_not_a_panic() {
+    let (enc, nonce) = encrypt_password("s3cret-password").unwrap();
+    let short = B64.encode(&B64.decode(&nonce).unwrap()[..8]);
+    assert!(decrypt_password(&enc, &short).unwrap_err().contains("Edit Server"));
+}
+
+#[test]
 fn empty_password_stays_empty() {
     assert_eq!(encrypt_password("").unwrap(), (String::new(), String::new()));
     assert_eq!(decrypt_password("", "").unwrap(), "");
