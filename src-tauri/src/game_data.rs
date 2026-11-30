@@ -23,7 +23,9 @@ fn copy_missing(from: &Path, to: &Path) -> Result<Vec<&'static str>, String> {
     Ok(missing)
 }
 
+/// Checks the exe first, so a client picked as the server never gets the files in its own folder.
 fn server_game_dir(server_exe: &str) -> Result<PathBuf, String> {
+    crate::paths::check_server_exe(server_exe)?;
     Ok(crate::paths::server_dir(server_exe)?.join("Data").join("Game"))
 }
 

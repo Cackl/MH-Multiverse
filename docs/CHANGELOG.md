@@ -2,6 +2,20 @@
 ---
 <br>
 
+# Version 1.8.1 Release
+
+## What's Changed
+
+### Server and game exe checks
+- Multiverse didn't check the exes you picked when there was only one client and one server to set. The Linked Versions feature adds more places to pick the wrong one, so every exe picker now checks.
+- Choosing an exe without `MHServerEmu.dll` next to it as the server exe is now refused, in Get Started and in `Settings > Marvel Heroes Omega`.
+  - Previously, choosing the game client here let 'Copy from client' put the game data files inside the client's own folder, which caused the game to fail to load with `Verify failed: locale`.
+- Choosing MHServerEmu as the game exe is now refused as well.
+- 'Start Server' and 'Copy from client' also refuse a server exe saved before this update that isn't MHServerEmu. The right one can be selected for the corresponding Version in `Settings > Marvel Heroes Omega`.
+
+<br>
+
+---
 # Version 1.8.0 Release
 
 ## Breaking Changes
