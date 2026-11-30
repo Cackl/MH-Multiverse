@@ -291,21 +291,24 @@ pub fn decrypt_password(enc: &str, nonce_b64: &str) -> Result<String, String> {
     if enc.is_empty() {
         return Ok(String::new());
     }
+    // Keychain errors keep their detail, since entering the password again won't fix those.
     let cipher = cipher()?;
-    let ciphertext = B64.decode(enc)
-        .map_err(|e| format!("Ciphertext decode failed: {e}"))?;
-    let nonce_bytes = B64.decode(nonce_b64)
-        .map_err(|e| format!("Nonce decode failed: {e}"))?;
-    // from_slice panics on a wrong length, which a hand-edited config can have.
+    // A hand-edited config, or a key that changed since the password was saved (cleared
+    // keychain, config copied to another PC). Entering the password again fixes all of these.
+    let unreadable = |_| UNREADABLE_PASSWORD.to_string();
+    let ciphertext = B64.decode(enc).map_err(unreadable)?;
+    let nonce_bytes = B64.decode(nonce_b64).map_err(unreadable)?;
+    // from_slice panics on a wrong length.
     if nonce_bytes.len() != 12 {
-        return Err("The saved password can't be read. Enter it again in Edit Server.".into());
+        return Err(UNREADABLE_PASSWORD.into());
     }
-    let nonce = Nonce::from_slice(&nonce_bytes);
     let plaintext = cipher
-        .decrypt(nonce, ciphertext.as_ref())
-        .map_err(|e| format!("Decryption failed: {e}"))?;
-    String::from_utf8(plaintext).map_err(|e| format!("UTF-8 error: {e}"))
+        .decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_ref())
+        .map_err(|_| UNREADABLE_PASSWORD.to_string())?;
+    String::from_utf8(plaintext).map_err(|_| UNREADABLE_PASSWORD.to_string())
 }
+
+const UNREADABLE_PASSWORD: &str = "The saved password can't be read. Enter it again in Edit Server.";
 
 // ── Config file I/O ───────────────────────────────────────────────────────────
 

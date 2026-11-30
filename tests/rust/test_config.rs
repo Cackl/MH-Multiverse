@@ -15,10 +15,17 @@ fn encrypt_decrypt_round_trip() {
 }
 
 #[test]
-fn a_nonce_of_the_wrong_length_is_an_error_not_a_panic() {
+fn an_unreadable_saved_password_asks_for_it_again() {
     let (enc, nonce) = encrypt_password("s3cret-password").unwrap();
-    let short = B64.encode(&B64.decode(&nonce).unwrap()[..8]);
-    assert!(decrypt_password(&enc, &short).unwrap_err().contains("Edit Server"));
+    let short_nonce = B64.encode(&B64.decode(&nonce).unwrap()[..8]); // used to panic
+    let mut other = B64.decode(&enc).unwrap();
+    other[0] ^= 1; // as if encrypted with another key
+    let other = B64.encode(&other);
+
+    for (e, n) in [(enc.as_str(), short_nonce.as_str()), ("not base64!", nonce.as_str()),
+                   (enc.as_str(), "not base64!"), (other.as_str(), nonce.as_str())] {
+        assert_eq!(decrypt_password(e, n).unwrap_err(), UNREADABLE_PASSWORD, "{e} {n}");
+    }
 }
 
 #[test]
