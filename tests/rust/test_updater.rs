@@ -194,6 +194,22 @@ fn delete_backup_missing_errors() {
 }
 
 #[test]
+fn backup_ids_outside_backups_are_refused() {
+    let (_tmp, server_exe) = empty_server();
+    let dir = crate::paths::server_dir(&server_exe).unwrap();
+    fs::create_dir_all(dir.join("Backups")).unwrap();
+    fs::create_dir_all(dir.join("Keep")).unwrap();
+
+    for id in ["..", "../Keep", "..\\Keep", "a/b", "C:", "C:\\Keep", ""] {
+        assert_eq!(remove_backup(&server_exe, id).unwrap_err(), "Invalid backup id", "{id}");
+        assert_eq!(restore_from(&server_exe, id, false, None).unwrap_err(), "Invalid backup id", "{id}");
+        assert_eq!(restore_edits(&server_exe, id).unwrap_err(), "Invalid backup id", "{id}");
+    }
+    assert!(dir.join("Keep").exists());
+    assert!(dir.join("Backups").exists());
+}
+
+#[test]
 fn detect_source_dir_wrapper() {
     let tmp = tempfile::tempdir().unwrap();
     fs::create_dir_all(tmp.path().join("MHServerEmu-1.0")).unwrap();

@@ -906,8 +906,7 @@ fn restore(server_exe: &str, backup_id: &str) -> Result<Vec<String>, String> {
 /// other way were moved aside to.
 /// ponytail: a roll back leaves files new in the newer build in place, as a failed install does.
 fn restore_from(server_exe: &str, backup_id: &str, roll_back: bool, only: Option<&[String]>) -> Result<Vec<String>, String> {
-    let server_dir = server_dir_from_exe(server_exe)?;
-    let backup_dir = server_dir.join("Backups").join(&backup_id);
+    let (server_dir, backup_dir) = backup_dir(server_exe, backup_id)?;
 
     if !backup_dir.exists() {
         return Err(format!("Backup '{backup_id}' not found"));
@@ -956,6 +955,18 @@ fn restore_from(server_exe: &str, backup_id: &str, roll_back: bool, only: Option
     Ok(moved)
 }
 
+/// The server folder and `Backups/<backup_id>` in it. The id comes from the frontend, so it must be
+/// one plain folder name: `..`, separators or a drive would point outside Backups.
+fn backup_dir(server_exe: &str, backup_id: &str) -> Result<(PathBuf, PathBuf), String> {
+    let mut parts = Path::new(backup_id).components();
+    if !matches!((parts.next(), parts.next()), (Some(std::path::Component::Normal(_)), None)) {
+        return Err("Invalid backup id".into());
+    }
+    let server_dir = server_dir_from_exe(server_exe)?;
+    let dir = server_dir.join("Backups").join(backup_id);
+    Ok((server_dir, dir))
+}
+
 fn read_manifest(backup_dir: &Path) -> Result<BackupManifest, String> {
     let contents = std::fs::read_to_string(backup_dir.join("manifest.json"))
         .map_err(|e| format!("Cannot read backup manifest: {e}"))?;
@@ -977,8 +988,7 @@ pub async fn put_back_edits(app: AppHandle, server_exe: String, backup_id: Strin
 /// Copies the edited files a pre-update backup's update replaced back over the update's copies,
 /// after backing those copies up.
 fn restore_edits(server_exe: &str, backup_id: &str) -> Result<(), String> {
-    let server_dir = server_dir_from_exe(server_exe)?;
-    let backup_dir = server_dir.join("Backups").join(backup_id);
+    let (server_dir, backup_dir) = backup_dir(server_exe, backup_id)?;
     let files = edited_files(&server_dir, &read_manifest(&backup_dir)?);
     if files.is_empty() {
         return Ok(());
@@ -997,8 +1007,7 @@ pub async fn delete_backup(server_exe: String, backup_id: String) -> Result<(), 
 }
 
 fn remove_backup(server_exe: &str, backup_id: &str) -> Result<(), String> {
-    let server_dir = server_dir_from_exe(server_exe)?;
-    let backup_dir = server_dir.join("Backups").join(&backup_id);
+    let (_, backup_dir) = backup_dir(server_exe, backup_id)?;
 
     if !backup_dir.exists() {
         return Err(format!("Backup '{backup_id}' not found"));
