@@ -848,7 +848,7 @@
     font-family: var(--font-head);
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-0);
+    color: var(--text-1);
     overflow-wrap: anywhere;
   }
   .cfg-name.raw { font-family: var(--font-mono); font-weight: 400; }
