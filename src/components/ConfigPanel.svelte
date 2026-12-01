@@ -8,7 +8,8 @@
   import { openPath } from '@tauri-apps/plugin-opener'
   import { invoke } from '@tauri-apps/api/core'
   import { activeCaps, appConfig, setUnsaved, setConsolePresets, serverRunning, setShutdownConfig, setApacheAutoStart, logFilterThreshold, type ShutdownConfig } from '../lib/store'
-  import { FALLBACK_COMMANDS } from '../lib/serverCommands'
+  import { FALLBACK_COMMANDS, type Cmd } from '../lib/serverCommands'
+  import { acUpdate, acComplete, acKey, type Ac } from '../lib/cmdAutocomplete'
   import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, type Field, type NavSection } from '../lib/configMeta'
   import { tip } from '../lib/tooltip'
   import PanelSidebar from './PanelSidebar.svelte'
@@ -169,106 +170,28 @@
 
   // -- Preset autocomplete --
 
-  interface Cmd { f: string; a: string; d: string; invokerType?: string }
-  const presetCommands: Cmd[] = FALLBACK_COMMANDS.map(c => ({ ...c, invokerType: 'Any' }))
+  const presetCommands: Cmd[] = FALLBACK_COMMANDS
 
   let presetInput = ''
   let presetInputEl: HTMLInputElement | null = null
-  let pacVisible = false
-  let pacSuggs: Cmd[] = []
-  let pacResolved: Cmd | null = null
-  let pacSel = -1
+  let pac: Ac = acUpdate(presetCommands, '')
   let pacFocused = false
   let pacPanelEl: HTMLElement | null = null
 
-  $: if (pacSel >= 0 && pacPanelEl) {
+  $: if (pac.sel >= 0 && pacPanelEl) {
     const selected = pacPanelEl.querySelector<HTMLElement>('.pac-sugg.sel')
     selected?.scrollIntoView({ block: 'nearest' })
   }
 
-  function pacLcp(strs: string[]): string {
-    if (!strs.length) return ''
-    let p = strs[0]
-    for (let i = 1; i < strs.length; i++) {
-      while (!strs[i].startsWith(p)) p = p.slice(0, -1)
-      if (!p) return ''
-    }
-    return p
-  }
-
-  function pacGetSuggs(v: string): Cmd[] {
-    if (!v || v === '!') return []
-    const lo = v.toLowerCase()
-    return presetCommands.filter(c => c.f.startsWith(lo))
-  }
-
-  function pacFindResolved(v: string): Cmd | null {
-    const lo = v.toLowerCase()
-    return presetCommands.find(c => lo === c.f || lo.startsWith(c.f + ' ')) ?? null
-  }
-
-  function pacUpdate(v: string) {
-    if (!v || v === '!') {
-      pacVisible = false; pacSuggs = []; pacResolved = null; pacSel = -1
-      return
-    }
-    const r = pacFindResolved(v)
-    if (r) {
-      pacResolved = r; pacSuggs = []; pacSel = -1; pacVisible = true
-    } else {
-      pacResolved = null; pacSel = -1; pacSuggs = pacGetSuggs(v); pacVisible = pacSuggs.length > 0
-    }
-  }
-
-  function pacCompleteToCmd(c: Cmd) {
-    presetInput = c.f + (c.a ? ' ' : '')
-    pacSel = -1
-    pacUpdate(presetInput)
-  }
-
-  function pacDoTab() {
-    if (pacResolved) return
-    if (!pacSuggs.length) return
-    const prefix = pacLcp(pacSuggs.map(c => c.f))
-    if (prefix.length > presetInput.length) {
-      if (pacSuggs.length === 1) {
-        pacCompleteToCmd(pacSuggs[0])
-      } else {
-        presetInput = prefix
-        pacSel = -1
-        pacUpdate(prefix)
-      }
-      return
-    }
-    if (pacSel === -1) {
-      pacSel = 0
-    } else {
-      pacCompleteToCmd(pacSuggs[pacSel])
-    }
+  function setPac(next: Ac) {
+    pac = next
+    presetInput = next.text
   }
 
   function onPresetInputKeydown(e: KeyboardEvent) {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      pacDoTab()
-      return
-    }
-    if (e.key === 'Escape') {
-      pacVisible = false; pacSel = -1; pacResolved = null
-      return
-    }
-    if (e.key === 'Enter') {
-      if (pacSel >= 0 && !pacResolved) {
-        e.preventDefault()
-        pacCompleteToCmd(pacSuggs[pacSel])
-        return
-      }
-      addPreset()
-      return
-    }
-    if (pacResolved || !pacVisible) return
-    if (e.key === 'ArrowDown') { e.preventDefault(); pacSel = Math.min(pacSel + 1, pacSuggs.length - 1) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); pacSel = Math.max(pacSel - 1, -1) }
+    const next = acKey(presetCommands, pac, e.key)
+    if (next) { e.preventDefault(); setPac(next) }
+    else if (e.key === 'Enter') addPreset()
   }
 
   function addPreset() {
@@ -276,7 +199,7 @@
     if (!v) return
     presets = [...presets, v]
     presetInput = ''
-    pacVisible = false; pacSuggs = []; pacResolved = null; pacSel = -1
+    pac = acUpdate(presetCommands, '')
     syncPresets()
   }
 
@@ -517,31 +440,31 @@
             <div class="cfg-control">
           <div class="preset-box">
           <div class="preset-add-wrap">
-            {#if pacVisible && pacFocused}
+            {#if pac.visible && pacFocused}
               <div class="pac-panel" bind:this={pacPanelEl}>
                 <div class="pac-header">
                   <span class="pac-hint">TAB to complete &nbsp;|&nbsp; ↑↓ navigate &nbsp;|&nbsp; ESC dismiss</span>
-                  {#if !pacResolved}
-                    <span class="pac-count">{pacSuggs.length} match{pacSuggs.length !== 1 ? 'es' : ''}</span>
+                  {#if !pac.resolved}
+                    <span class="pac-count">{pac.suggs.length} match{pac.suggs.length !== 1 ? 'es' : ''}</span>
                   {/if}
                 </div>
-                {#if pacResolved}
+                {#if pac.resolved}
                   <div class="pac-resolved">
                     <div class="pac-resolved-cmd">
-                      <span class="pac-resolved-base">{pacResolved.f}</span>
-                      {#if pacResolved.a}<span class="pac-resolved-args"> {pacResolved.a}</span>{/if}
+                      <span class="pac-resolved-base">{pac.resolved.f}</span>
+                      {#if pac.resolved.a}<span class="pac-resolved-args"> {pac.resolved.a}</span>{/if}
                     </div>
-                    <div class="pac-resolved-desc">{pacResolved.d}</div>
+                    <div class="pac-resolved-desc">{pac.resolved.d}</div>
                   </div>
                 {:else}
-                  {#each pacSuggs as c, i (c.f)}
+                  {#each pac.suggs as c, i (c.f)}
                     <div
                       class="pac-sugg"
-                      class:sel={i === pacSel}
-                      on:mousedown|preventDefault={() => pacCompleteToCmd(c)}
+                      class:sel={i === pac.sel}
+                      on:mousedown|preventDefault={() => setPac(acComplete(presetCommands, c))}
                       role="option"
                       tabindex="-1"
-                      aria-selected={i === pacSel}
+                      aria-selected={i === pac.sel}
                     >
                       <div class="pac-sugg-top">
                         <span class="pac-sugg-cmd">
@@ -563,10 +486,10 @@
                 bind:value={presetInput}
                 bind:this={presetInputEl}
                 placeholder="Type a command..."
-                on:input={() => pacUpdate(presetInput)}
+                on:input={() => (pac = acUpdate(presetCommands, presetInput))}
                 on:keydown={onPresetInputKeydown}
-                on:focus={() => { pacFocused = true; if (presetInput) pacUpdate(presetInput) }}
-                on:blur={() => setTimeout(() => { pacFocused = false; pacVisible = false }, 150)}
+                on:focus={() => { pacFocused = true; if (presetInput) pac = acUpdate(presetCommands, presetInput) }}
+                on:blur={() => setTimeout(() => { pacFocused = false; pac = { ...pac, visible: false } }, 150)}
               >
               <button class="btn btn-sm btn-accent" on:click={addPreset}>Add</button>
             </div>
@@ -1089,8 +1012,8 @@
   .pac-sugg:hover { background: var(--accent-glow); }
   .pac-sugg.sel { background: var(--accent-glow); border-left-color: var(--accent-dim); }
 
-  .pac-sugg-top { display: flex; align-items: baseline; gap: 6px; }
-  .pac-sugg-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+  .pac-sugg-top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .pac-sugg-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-1); white-space: nowrap; }
   .pac-typed { color: var(--accent-bright); }
   .pac-sugg-args { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
   .pac-sugg-desc { font-size: 11px; color: var(--text-3); margin-top: 3px; line-height: 1.4; }
