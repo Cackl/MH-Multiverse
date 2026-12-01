@@ -135,14 +135,15 @@
   let cmdFocused = false
   let acPanelEl: HTMLElement | null = null
 
-  $: if (ac.sel >= 0 && acPanelEl) {
-    const selected = acPanelEl.querySelector('.ac-sugg.sel') as HTMLElement | null
-    selected?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function setAc(next: Ac) {
+  // After the DOM update, so the new selection is the one scrolled to. The first item scrolls
+  // to the top so the header shows again.
+  async function setAc(next: Ac) {
     ac = next
     command = next.text
+    await tick()
+    if (!acPanelEl) return
+    if (ac.sel <= 0) acPanelEl.scrollTop = 0
+    else acPanelEl.querySelector('.ac-sugg.sel')?.scrollIntoView({ block: 'nearest' })
   }
 
   function onCmdKeydown(e: KeyboardEvent) {

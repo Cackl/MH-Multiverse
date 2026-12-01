@@ -178,14 +178,15 @@
   let pacFocused = false
   let pacPanelEl: HTMLElement | null = null
 
-  $: if (pac.sel >= 0 && pacPanelEl) {
-    const selected = pacPanelEl.querySelector<HTMLElement>('.pac-sugg.sel')
-    selected?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function setPac(next: Ac) {
+  // After the DOM update, so the new selection is the one scrolled to. The first item scrolls
+  // to the top so the header shows again.
+  async function setPac(next: Ac) {
     pac = next
     presetInput = next.text
+    await tick()
+    if (!pacPanelEl) return
+    if (pac.sel <= 0) pacPanelEl.scrollTop = 0
+    else pacPanelEl.querySelector('.pac-sugg.sel')?.scrollIntoView({ block: 'nearest' })
   }
 
   function onPresetInputKeydown(e: KeyboardEvent) {
