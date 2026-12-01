@@ -462,6 +462,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   left: 18px;
   background: var(--accent-bright);
 }
+.toggle-switch:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Range slider ──
    Wrap the input: <span class="range-track" style="--mark:40"><input type="range" style="--fill:60%"></span>.

@@ -91,22 +91,35 @@
   let saveError = ''
 
   type BoolKey = { [K in keyof LaunchOptions]: LaunchOptions[K] extends boolean ? K : never }[keyof LaunchOptions]
-  // Ordered by how often / how much they matter. `invert`: toggle shows the opposite of the stored flag.
-  const launchToggles: { key: BoolKey; name: string; desc: string; invert?: boolean }[] = [
-    { key: 'auto_login', name: 'Auto login',
-      desc: 'Passes your password as a launch argument. MH Multiverse masks it in the game\'s Launch.log at startup and when the game closes' },
-    { key: 'no_steam', invert: true, name: 'Steam mode',
-      desc: 'Enable to launch via Steam, if your copy of the game is from there. Disable to use Robocopy' },
-    { key: 'force_32bit', name: 'Force 32-bit client', desc: 'Runs the Win32 executable instead of Win64, if both are installed' },
-    { key: 'skip_startup_movies', name: 'Skip startup movies', desc: 'Disables logo movies on launch' },
-    { key: 'skip_motion_comics', name: 'Skip motion comics', desc: 'Disables in-game motion comic cutscenes' },
-    { key: 'no_sound', name: 'No sound', desc: 'Disables all game audio on launch' },
-    { key: 'custom_resolution', name: 'Custom resolution', desc: 'Forces a resolution not available in-game options' },
-    { key: 'enable_client_log', name: 'Enable client log',
-      desc: 'Opens a verbose log window alongside the game. With Auto login on, the window shows your password' },
-    { key: 'patched_client', name: 'Patched client',
-      desc: 'Enable if using Crypto137\'s port 8080 client patch. Changes the SiteConfig URL path for local servers' },
+  type Toggle = { key: BoolKey; name: string; desc: string; invert?: boolean }
+  // `invert`: toggle shows the opposite of the stored flag.
+  const launchGroups: { title: string; toggles: Toggle[] }[] = [
+    { title: 'Client', toggles: [
+      { key: 'auto_login', name: 'Auto login',
+        desc: "Passes your password as a launch argument. MH Multiverse masks it in the game's Launch.log at startup and when the game closes" },
+      { key: 'no_steam', invert: true, name: 'Steam mode', desc: 'Launch through Steam if your copy is from there. Off uses Robocopy' },
+      { key: 'force_32bit', name: 'Force 32-bit client', desc: 'Runs the Win32 executable instead of Win64, if both are installed' },
+      { key: 'patched_client', name: 'Patched client',
+        desc: "For Crypto137's port 8080 client patch. Changes the SiteConfig URL path for local servers" },
+    ] },
+    { title: 'Display and sound', toggles: [
+      { key: 'skip_startup_movies', name: 'Skip startup movies', desc: 'Disables logo movies on launch' },
+      { key: 'skip_motion_comics', name: 'Skip motion comics', desc: 'Disables in-game motion comic cutscenes' },
+      { key: 'no_sound', name: 'No sound', desc: 'Disables all game audio on launch' },
+    ] },
+    { title: 'Advanced', toggles: [
+      { key: 'enable_client_log', name: 'Enable client log',
+        desc: 'Opens a verbose log window alongside the game. With Auto login on, the window shows your password' },
+    ] },
   ]
+
+  // Custom resolution is on only while both fields hold a size. Reads both inputs, so a half-filled pair stays typed.
+  async function setResolution(e: Event) {
+    const inputs = (e.currentTarget as HTMLElement).closest('.res-inputs')!.querySelectorAll('input')
+    const [w, h] = [...inputs].map(i => parseInt(i.value) || 0)
+    saveError = await setLaunchOptions({ ...$appConfig.launch_options,
+      resolution_width: w, resolution_height: h, custom_resolution: w > 0 && h > 0 })
+  }
 
   const textSizes = [0.9, 1, 1.1, 1.25]
 
@@ -161,60 +174,62 @@
 
             <LinkedVersions />
 
-            <div class="section-divider"><span>Launch Options</span></div>
             {#if saveError}<div class="update-error">{saveError}</div>{/if}
 
-            {#each launchToggles.filter(t => t.key !== 'no_steam' || $activeCaps.steamMode) as t (t.key)}
-              {@const on = t.invert ? !$appConfig.launch_options[t.key] : $appConfig.launch_options[t.key]}
-              <div class="opt-row">
-                <div class="opt-label">
-                  <span class="opt-name">{t.name}</span>
-                  <span class="opt-desc">{t.desc}</span>
-                </div>
-                <div
-                  class="toggle-switch"
-                  class:on
-                  role="switch"
-                  aria-checked={on}
-                  tabindex="0"
-                  on:click={() => updateOpt(t.key, !$appConfig.launch_options[t.key])}
-                  on:keydown={(e) => e.key === 'Enter' && updateOpt(t.key, !$appConfig.launch_options[t.key])}
-                ></div>
-              </div>
-              {#if t.key === 'custom_resolution' && on}
-                <div class="resolution-row">
-                  <div class="resolution-field">
-                    <span class="field-label">Width</span>
+            <div class="launch-opts">
+              {#each launchGroups as g (g.title)}
+                <div class="subsection-title">{g.title}</div>
+                {#each g.toggles.filter(t => t.key !== 'no_steam' || $activeCaps.steamMode) as t (t.key)}
+                  {@const on = t.invert ? !$appConfig.launch_options[t.key] : $appConfig.launch_options[t.key]}
+                  <div class="lo-row">
+                    <span class="lo-name">
+                      {t.name}
+                      <button class="info-btn" aria-label="About {t.name}" use:tip={t.desc}>?</button>
+                    </span>
+                    <div
+                      class="toggle-switch"
+                      class:on
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={t.name}
+                      tabindex="0"
+                      on:click={() => updateOpt(t.key, !$appConfig.launch_options[t.key])}
+                      on:keydown={(e) => e.key === 'Enter' && updateOpt(t.key, !$appConfig.launch_options[t.key])}
+                    ></div>
+                  </div>
+                {/each}
+                {#if g.title === 'Display and sound'}
+                  {@const o = $appConfig.launch_options}
+                  <div class="lo-row">
+                    <span class="lo-name">
+                      Custom resolution
+                      <button class="info-btn" aria-label="About Custom resolution" use:tip={"Sets a resolution the in-game options don't offer. Leave empty to use the game's setting"}>?</button>
+                    </span>
+                    <div class="res-inputs">
+                      <input type="number" class="num" aria-label="Width" placeholder="2560" min="1"
+                        value={o.custom_resolution ? o.resolution_width || '' : ''} on:change={setResolution} />
+                      <span class="resolution-sep">×</span>
+                      <input type="number" class="num" aria-label="Height" placeholder="1440" min="1"
+                        value={o.custom_resolution ? o.resolution_height || '' : ''} on:change={setResolution} />
+                    </div>
+                  </div>
+                {:else if g.title === 'Advanced'}
+                  <div class="lo-row">
+                    <span class="lo-name">
+                      Additional arguments
+                      <button class="info-btn" aria-label="About Additional arguments" use:tip={'Added to the end of the launch command, separated by spaces'}>?</button>
+                    </span>
                     <input
-                      type="number"
-                      value={$appConfig.launch_options.resolution_width || ''}
-                      placeholder="e.g. 2560"
-                      on:change={(e) => updateOpt('resolution_width', parseInt((e.target as HTMLInputElement).value) || 0)}
+                      type="text"
+                      class="args"
+                      aria-label="Additional arguments"
+                      value={$appConfig.launch_options.extra_args}
+                      placeholder="-nosplash -nomovies"
+                      on:change={(e) => updateOpt('extra_args', (e.target as HTMLInputElement).value.trim())}
                     />
                   </div>
-                  <span class="resolution-sep">×</span>
-                  <div class="resolution-field">
-                    <span class="field-label">Height</span>
-                    <input
-                      type="number"
-                      value={$appConfig.launch_options.resolution_height || ''}
-                      placeholder="e.g. 1440"
-                      on:change={(e) => updateOpt('resolution_height', parseInt((e.target as HTMLInputElement).value) || 0)}
-                    />
-                  </div>
-                </div>
-              {/if}
-            {/each}
-
-            <div class="path-group">
-              <span class="field-label">Additional Arguments</span>
-              <input
-                type="text"
-                value={$appConfig.launch_options.extra_args}
-                placeholder="e.g. -nosplash -nomovies"
-                on:change={(e) => updateOpt('extra_args', (e.target as HTMLInputElement).value.trim())}
-              />
-              <span class="opt-desc">Added to the end of the launch command, separated by spaces</span>
+                {/if}
+              {/each}
             </div>
 
           </div>
@@ -452,29 +467,31 @@
     gap: 16px;
   }
 
-  /* -- Section divider -- */
-  /* -- Launch option rows -- */
-  /* -- Resolution inputs -- */
-  .resolution-row {
+  /* -- Launch option rows: Config's row layout, grouped under .subsection-title -- */
+  .launch-opts { display: flex; flex-direction: column; }
+  .launch-opts .subsection-title:not(:first-child) { margin-top: 8px; }
+  .lo-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    column-gap: 18px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .lo-row > :last-child { justify-self: end; }
+  .lo-name {
     display: flex;
-    align-items: flex-end;
-    gap: 10px;
-    padding-left: 2px;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-head);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-1);
   }
-
-  .resolution-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-  }
-
-  .resolution-sep {
-    font-size: 16px;
-    color: var(--text-3);
-    padding-bottom: 8px;
-    flex-shrink: 0;
-  }
+  .res-inputs { display: flex; align-items: center; gap: 8px; }
+  .res-inputs .num { width: 84px; }
+  .resolution-sep { color: var(--text-3); }
+  .lo-row > .args { justify-self: stretch; width: 100%; }
   /* -- Display -- */
   .size-row {
     display: flex;

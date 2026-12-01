@@ -32,7 +32,7 @@
 
   const FLAGS: { key: string; name: string; desc: string }[] = [
     { key: 'terminals', name: 'Terminals tracker', desc: 'Shows terminal tracker when opening the Waypoint' },
-    { key: 'dps', name: 'DPS meter', desc: 'Shows the damage meter' },
+    { key: 'dps', name: 'DPS meter', desc: '' },
     { key: 'detector_log', name: 'Debug logging', desc: 'Writes overlay log files, separate to the Overlay log' },
   ]
 
@@ -169,7 +169,7 @@
         <div class="opt-row" class:dim={state !== 'trusted'}>
           <div class="opt-label">
             <span class="opt-name">{f.name}</span>
-            <span class="opt-desc">{f.desc}</span>
+            {#if f.desc}<span class="opt-desc">{f.desc}</span>{/if}
           </div>
           <div
             class="toggle-switch"

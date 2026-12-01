@@ -5,6 +5,7 @@
   import { syncAccount, validateEmail, validatePassword, validatePlayerName } from '../../lib/accountCommands'
   import { tip } from '../../lib/tooltip'
   import Dropdown from '../Dropdown.svelte'
+  import BackupPicker from './BackupPicker.svelte'
 
   export let server: Server | null = null
   export let initialTab: 'remote' | 'local' | null = null
@@ -467,15 +468,6 @@
     }
   }
 
-  function fileName(path: string): string {
-    return path.split(/[\\/]/).pop() ?? path
-  }
-
-  function formatDate(iso: string | null): string {
-    if (!iso) return ''
-    return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  }
-
   $: busy = saving || importSaving || restoreSaving
 
   // ── Server account (Local, Account.db servers only) ───────────────────
@@ -758,65 +750,13 @@
           <div class="warning-notice">{accountsError}</div>
         {/if}
 
-        <div class="form-group">
-          <div class="label-row">
-            <span class="field-label">From Download folder</span>
-          </div>
-          {#if !hasGameExe}
-            <div class="hint-block">Set the game executable path in Settings to enable this.</div>
-          {:else if loadingDownloads}
-            <div class="hint-block">Scanning...</div>
-          {:else if downloadScanError}
-            <div class="error">{downloadScanError}</div>
-          {:else if downloadBackups.length === 0}
-            <div class="hint-block">No backups found. Use Upload File below.</div>
-          {:else}
-            <div class="file-list">
-              {#each downloadBackups as backup (backup.path)}
-                <button
-                  type="button"
-                  class="file-row"
-                  class:selected={importFilePath === backup.path}
-                  on:click={() => loadImportFile(backup.path)}
-                >
-                  <span class="file-name">{backup.player_name}</span>
-                  <span class="file-date">{formatDate(backup.modified)}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-
-        <button type="button" class="btn btn-outline btn-sm" on:click={pickImportFile}>
-          Upload File
-        </button>
-
-        {#if importParseError}
-          <div class="error">{importParseError}</div>
-        {/if}
+        <BackupPicker
+          backups={downloadBackups} {hasGameExe} loading={loadingDownloads} scanError={downloadScanError}
+          path={importFilePath} parseError={importParseError} summary={importSummary}
+          onPick={loadImportFile} onUpload={pickImportFile}
+        />
 
         {#if importSummary}
-          <div class="import-summary">
-            <div class="summary-row">
-              <span class="summary-label">File</span>
-              <span class="summary-value mono" use:tip={importFilePath}>{fileName(importFilePath)}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Player</span>
-              <span class="summary-value">{importSummary.player_name}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Email</span>
-              <span class="summary-value mono">{importSummary.email}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Contents</span>
-              <span class="summary-value">
-                {importSummary.avatar_count} heroes, {importSummary.team_up_count} team-ups, {importSummary.item_count} items
-              </span>
-            </div>
-          </div>
-
           <div class="form-group">
             <label class="field-label" for="modal-import-server-name">Server Name</label>
             <input id="modal-import-server-name" type="text" bind:value={importServerName} placeholder={importDefaultName}>
@@ -882,63 +822,13 @@
         {#if !restoreTargetAccount && !$jsonPersistence}
           <div class="hint-block">{accountsError || `No account in Account.db matches ${server?.email ?? "this profile's email"}.`}</div>
         {:else}
-          <div class="form-group">
-            <span class="field-label">From Download folder</span>
-            {#if !hasGameExe}
-              <div class="hint-block">Set the game executable path in Settings to enable this.</div>
-            {:else if loadingDownloads}
-              <div class="hint-block">Scanning...</div>
-            {:else if downloadScanError}
-              <div class="error">{downloadScanError}</div>
-            {:else if downloadBackups.length === 0}
-              <div class="hint-block">No backups found. Use Upload File below.</div>
-            {:else}
-              <div class="file-list">
-                {#each downloadBackups as backup (backup.path)}
-                  <button
-                    type="button"
-                    class="file-row"
-                    class:selected={restoreFilePath === backup.path}
-                    on:click={() => loadRestoreFile(backup.path)}
-                  >
-                    <span class="file-name">{backup.player_name}</span>
-                    <span class="file-date">{formatDate(backup.modified)}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
-
-          <button type="button" class="btn btn-outline btn-sm" on:click={pickRestoreFile}>
-            Upload File
-          </button>
-
-          {#if restoreParseError}
-            <div class="error">{restoreParseError}</div>
-          {/if}
+          <BackupPicker
+            backups={downloadBackups} {hasGameExe} loading={loadingDownloads} scanError={downloadScanError}
+            path={restoreFilePath} parseError={restoreParseError} summary={restoreSummary}
+            onPick={loadRestoreFile} onUpload={pickRestoreFile}
+          />
 
           {#if restoreSummary}
-            <div class="import-summary">
-              <div class="summary-row">
-                <span class="summary-label">File</span>
-                <span class="summary-value mono" use:tip={restoreFilePath}>{fileName(restoreFilePath)}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Player</span>
-                <span class="summary-value">{restoreSummary.player_name}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Email</span>
-                <span class="summary-value mono">{restoreSummary.email}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Contents</span>
-                <span class="summary-value">
-                  {restoreSummary.avatar_count} heroes, {restoreSummary.team_up_count} team-ups, {restoreSummary.item_count} items
-                </span>
-              </div>
-            </div>
-
             {#if $jsonPersistence}
               <div class="hint-block">The player name becomes {restoreSummary.player_name} ([JsonDBManager] PlayerName in Config).</div>
             {/if}
@@ -1172,76 +1062,6 @@
     padding: 6px 0;
   }
 
-  .file-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    max-height: 140px;
-    overflow-y: auto;
-  }
-
-  .file-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 7px 10px;
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.1s, background 0.1s;
-  }
-  .file-row:hover { background: var(--bg-2); border-color: var(--border-mid); }
-  .file-row.selected {
-    border-color: var(--accent-dim);
-    background: var(--accent-glow);
-  }
-
-  .file-name {
-    font-size: 12px;
-    color: var(--text-1);
-  }
-  .file-date {
-    font-size: 11px;
-    color: var(--text-3);
-    flex-shrink: 0;
-  }
-
-  .import-summary {
-    background: var(--bg-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .summary-row {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .summary-label {
-    font-family: var(--font-head);
-    font-size: var(--fs-min);
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-3);
-    width: 56px;
-    flex-shrink: 0;
-  }
-  .summary-value {
-    font-size: 12px;
-    color: var(--text-1);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .summary-value.mono { font-family: var(--font-mono); }
-
   .warning-notice {
     padding: 8px 12px;
     background: var(--amber-dim);
@@ -1250,7 +1070,4 @@
     font-size: 12px;
     color: var(--amber-bright);
   }
-
-  .btn-sm { padding: 5px 10px; font-size: 11px; align-self: flex-start; }
-
 </style>

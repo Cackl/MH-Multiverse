@@ -447,7 +447,6 @@
                 on:click={async () => multiverseError = await setApacheAutoStart(!$appConfig.apache_auto_start)}
                 on:keydown={async (e) => { if (e.key === 'Enter') multiverseError = await setApacheAutoStart(!$appConfig.apache_auto_start) }}
               ></div>
-              <span class="cfg-onoff">{$appConfig.apache_auto_start ? 'On' : 'Off'}</span>
             </div>
           </div>
 
@@ -506,7 +505,6 @@
                 on:click={async () => multiverseError = await setShutdownConfig({ ...$appConfig.shutdown, ask_before_close: !$appConfig.shutdown.ask_before_close })}
                 on:keydown={async (e) => { if (e.key === 'Enter') multiverseError = await setShutdownConfig({ ...$appConfig.shutdown, ask_before_close: !$appConfig.shutdown.ask_before_close }) }}
               ></div>
-              <span class="cfg-onoff">{$appConfig.shutdown.ask_before_close ? 'On' : 'Off'}</span>
             </div>
           </div>
 
@@ -639,7 +637,6 @@
                 on:click={() => logFilterThreshold.update(v => !v)}
                 on:keydown={(e) => e.key === 'Enter' && logFilterThreshold.update(v => !v)}
               ></div>
-              <span class="cfg-onoff">{$logFilterThreshold ? 'On' : 'Off'}</span>
             </div>
           </div>
           </div>
@@ -704,7 +701,6 @@
                       on:click={() => setValue(field, isOn(value) ? 'false' : 'true')}
                       on:keydown={(e) => e.key === 'Enter' && setValue(field, isOn(value) ? 'false' : 'true')}
                     ></div>
-                    <span class="cfg-onoff">{isOn(value) ? 'On' : 'Off'}</span>
                   {:else if field.type === 'select'}
                     <Dropdown label={field.label} {value} --dd-min-width="160px" onChange={v => setValue(field, v)}
                       options={[...(field.options?.some(o => o.value === value) ? [] : [{ value, label: value }]), ...(field.options ?? [])]} />
@@ -852,7 +848,7 @@
     font-family: var(--font-head);
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-0);
+    color: var(--text-1);
     overflow-wrap: anywhere;
   }
   .cfg-name.raw { font-family: var(--font-mono); font-weight: 400; }
@@ -877,7 +873,6 @@
     min-width: 0;
   }
   .cfg-error { grid-column: 2; justify-self: end; font-size: var(--fs-min); color: var(--text-error); }
-  .cfg-onoff { order: -1; font-size: 12px; color: var(--text-1); }
 
   /* -- Notices -- */
   .config-notice {
