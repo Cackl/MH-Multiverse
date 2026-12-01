@@ -1,4 +1,4 @@
-interface Cmd { f: string; a: string; d: string; invokerType?: string }
+export interface Cmd { f: string; a: string; d: string }
 
   // Fallback hardcoded list — replaced at runtime by /Commands endpoint (if available) when server starts
 export const FALLBACK_COMMANDS: Cmd[] = [
