@@ -239,7 +239,7 @@
         <span class="field-label">Hidden</span>
         <div class="field-control field-row">
           <button
-            class="editor-toggle"
+            class="toggle-switch"
             class:on={is_hidden}
             role="switch"
             aria-checked={is_hidden}
@@ -349,34 +349,6 @@
     font-size: 11px;
     color: var(--text-error);
   }
-
-  /* ── Toggle ── */
-
-  .editor-toggle {
-    width: 32px;
-    height: 18px;
-    background: var(--bg-0);
-    border: 1px solid var(--border-lit);
-    border-radius: 9px;
-    position: relative;
-    cursor: pointer;
-    transition: all 0.18s;
-    flex-shrink: 0;
-    padding: 0;
-  }
-  .editor-toggle::after {
-    content: '';
-    width: 12px;
-    height: 12px;
-    background: var(--text-3);
-    border-radius: 50%;
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    transition: all 0.18s;
-  }
-  .editor-toggle.on         { background: var(--accent-glow-strong); border-color: var(--accent-dim); }
-  .editor-toggle.on::after  { left: 16px; background: var(--accent-bright); }
 
   .toggle-hint {
     font-size: 11px;

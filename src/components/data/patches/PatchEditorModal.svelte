@@ -311,7 +311,6 @@
                   aria-checked={draft.Enabled}
                   on:click={() => draft.Enabled = !draft.Enabled}
                 ></button>
-                <span class="tgl-l">{draft.Enabled ? 'On' : 'Off'}</span>
               </span>
             </div>
             <div class="fld w">
@@ -538,7 +537,6 @@
   }
   .fh { font-size: 12px; color: var(--text-3); line-height: 1.45; }
   .tgl { display: inline-flex; align-items: center; gap: 9px; height: 30px; }
-  .tgl-l { font-size: 12px; color: var(--text-2); }
 
   .field-input {
     height: 30px;
