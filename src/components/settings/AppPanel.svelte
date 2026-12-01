@@ -101,7 +101,7 @@
     { key: 'skip_startup_movies', name: 'Skip startup movies', desc: 'Disables logo movies on launch' },
     { key: 'skip_motion_comics', name: 'Skip motion comics', desc: 'Disables in-game motion comic cutscenes' },
     { key: 'no_sound', name: 'No sound', desc: 'Disables all game audio on launch' },
-    { key: 'custom_resolution', name: 'Custom resolution', desc: 'Forces a resolution not available in-game options' },
+    { key: 'custom_resolution', name: 'Custom resolution', desc: "Sets a resolution the in-game options don't offer" },
     { key: 'enable_client_log', name: 'Enable client log',
       desc: 'Opens a verbose log window alongside the game. With Auto login on, the window shows your password' },
     { key: 'patched_client', name: 'Patched client',
