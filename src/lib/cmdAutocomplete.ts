@@ -42,11 +42,12 @@ export function acKey(cmds: Cmd[], s: Ac, key: string): Ac | null {
   if (key === 'Escape') return { ...s, resolved: null, sel: -1, visible: false }
   if (key === 'Tab') {
     if (s.resolved || !s.suggs.length) return s
+    if (picking) return acComplete(cmds, s.suggs[s.sel])
     const prefix = lcp(s.suggs.map(c => c.f))
     if (prefix.length > s.text.length) {
       return s.suggs.length === 1 ? acComplete(cmds, s.suggs[0]) : acUpdate(cmds, prefix)
     }
-    return picking ? acComplete(cmds, s.suggs[s.sel]) : { ...s, sel: 0 }
+    return { ...s, sel: 0 }
   }
   if (s.resolved || !s.visible) return null
   if (key === 'ArrowDown') return { ...s, sel: Math.min(s.sel + 1, s.suggs.length - 1) }

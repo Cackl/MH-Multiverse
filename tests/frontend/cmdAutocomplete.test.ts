@@ -41,6 +41,12 @@ describe('cmdAutocomplete', () => {
     expect(s.resolved?.f).toBe('!account create')
   })
 
+  it('Tab completes an arrow selection before extending the common prefix', () => {
+    const s = acKey(cmds, acUpdate(cmds, '!a'), 'ArrowDown')!
+    const t = acKey(cmds, acKey(cmds, s, 'ArrowDown')!, 'Tab')!
+    expect(t.text).toBe('!account create ')
+  })
+
   it('Tab with one match completes it', () => {
     expect(acKey(cmds, acUpdate(cmds, '!s'), 'Tab')!.text).toBe('!server status')
   })
