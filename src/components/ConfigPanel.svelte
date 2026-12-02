@@ -49,6 +49,16 @@
   let saveSuccess = false
   let presets: string[] = []
   let query = ''
+  let searchInput: HTMLInputElement
+
+  // The panel only exists while the Config tab is open, so Ctrl+F here never takes over another tab
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && searchInput) {
+      e.preventDefault()
+      searchInput.focus()
+      searchInput.select()
+    }
+  }
 
   $: canLoad = !!$appConfig.server_exe
   $: activeSchema = activeSection === 'all'
@@ -291,6 +301,8 @@
   })
 </script>
 
+<svelte:window on:keydown={onKey} />
+
 <div class="config-panel">
   <div class="panel-bg"></div>
   <div class="grid-overlay"></div>
@@ -330,7 +342,7 @@
             <circle cx="11" cy="11" r="8"/>
             <line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
-          <input type="text" class="search-input" placeholder="Search settings..." aria-label="Search settings"
+          <input type="text" class="search-input" placeholder="Search settings..." aria-label="Search settings" bind:this={searchInput}
             bind:value={query} on:keydown={(e) => e.key === 'Escape' && (query = '')}>
         </div>
       </div>
