@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, searchConfig, type Field, type SubSection } from '../../src/lib/configMeta'
+import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldsFor, otherSettings, searchConfig, type Field, type SubSection } from '../../src/lib/configMeta'
 
 describe('fieldsFor', () => {
   const progression = CONFIG_SCHEMA.find(p => p.id === 'gameplay')!.subsections!.flatMap(s => s.fields)
@@ -140,5 +140,13 @@ describe('searchConfig', () => {
 
   it('gives nothing for a blank query', () => {
     expect(searchConfig('   ', true, [])).toEqual([])
+  })
+})
+
+describe('editedPages', () => {
+  it('names the page each change is on, All settings for keys no page shows', () => {
+    expect([...editedPages({ Frontend: { Port: '1' }, WebFrontend: { Port: '2' }, GameOptions: { OrbisTrophiesEnabled: 'false' } })].sort())
+      .toEqual(['all', 'network'])
+    expect(editedPages({}).size).toBe(0)
   })
 })

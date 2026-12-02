@@ -10,7 +10,7 @@
   import { activeCaps, appConfig, setUnsaved, setConsolePresets, serverRunning, setShutdownConfig, setApacheAutoStart, logFilterThreshold, type ShutdownConfig } from '../lib/store'
   import { FALLBACK_COMMANDS, type Cmd } from '../lib/serverCommands'
   import { acUpdate, acComplete, acKey, type Ac } from '../lib/cmdAutocomplete'
-  import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
+  import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
   import { tip } from '../lib/tooltip'
   import PanelSidebar from './PanelSidebar.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -67,6 +67,7 @@
   // Every page counts, so switching section keeps the guard and Save keeps the other pages' edits.
   $: changes = changedValues(values, savedValues)
   $: dirty = loaded && Object.keys(changes).length > 0
+  $: edited = editedPages(changes)
   $: pageDirty = allFields.some(f => changes[f.section]?.[f.key] !== undefined)
   // Only edits are checked, so an odd value already in Config.ini doesn't block saving. Going back to the default is always allowed.
   $: editError = (field: Field): string | null => {
@@ -343,6 +344,7 @@
           on:click={() => { query = ''; activeSection = lastSection = section.id }}
         >
           <span class="side-name">{section.label}</span>
+          {#if edited.has(section.id)}<span class="edit-dot" aria-label="Unsaved changes" use:tip={'Unsaved changes'}></span>{/if}
         </button>
       {/each}
     </div>
@@ -682,7 +684,7 @@
       <!-- Footer -->
       <div class="panel-footer">
         {#if dirty}
-          <span class="dirty-badge">Unsaved changes</span>
+          <span class="dirty-badge">Unsaved changes on {edited.size} {edited.size === 1 ? 'page' : 'pages'}</span>
         {/if}
         {#if saveError}
           <span class="feedback-error">{saveError}</span>
@@ -732,6 +734,14 @@
     color: var(--text-3);
     font-size: 12px;
     padding: 12px 0;
+  }
+
+  .edit-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber-bright);
+    flex-shrink: 0;
   }
 
   .nav-divider {

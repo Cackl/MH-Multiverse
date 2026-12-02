@@ -317,10 +317,12 @@ export const CONFIG_SCHEMA: NavSection[] = [
 ]
 
 /** "Section.Key" for every key a named page above already shows. */
-const SCHEMA_KEYS = new Set(
-  CONFIG_SCHEMA.flatMap(p => [...(p.fields ?? []), ...(p.subsections ?? []).flatMap(s => s.fields)])
-    .map(f => `${f.section}.${f.key}`)
+/** "Section.Key" to the id of the page that shows it. Keys missing here are on All settings. */
+const PAGE_OF = new Map(
+  CONFIG_SCHEMA.flatMap(p => [...(p.fields ?? []), ...(p.subsections ?? []).flatMap(s => s.fields)]
+    .map(f => [`${f.section}.${f.key}`, p.id] as const))
 )
+const SCHEMA_KEYS = new Set(PAGE_OF.keys())
 
 type IniData = Record<string, Record<string, string>>
 
@@ -400,4 +402,10 @@ export function searchConfig(query: string, hasInfinity: boolean, other: SubSect
       return words.every(w => text.includes(w))
     }),
   }))).filter(g => g.fields.length)
+}
+
+/** Ids of the pages holding these changes (from changedValues). */
+export function editedPages(changes: IniData): Set<string> {
+  return new Set(Object.entries(changes).flatMap(([section, keys]) =>
+    Object.keys(keys).map(key => PAGE_OF.get(`${section}.${key}`) ?? 'all')))
 }
