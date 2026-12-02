@@ -26,7 +26,7 @@ fn game_process_matches_the_linked_exe_name() {
         ("MarvelHeroes2016.exe", omega, false),
         ("MarvelHeroesOmega.exe", "", false),
     ] {
-        assert_eq!(is_game_process(process.as_ref(), None, game_exe), want, "{process} vs {game_exe:?}");
+        assert_eq!(is_game_process(process.as_ref(), || None, game_exe), want, "{process} vs {game_exe:?}");
     }
 }
 
@@ -45,7 +45,7 @@ fn game_process_must_run_from_the_linked_install() {
         // Unreadable path (sysinfo reports it empty): fall back to the name.
         ("", true),
     ] {
-        assert_eq!(is_game_process(name.as_ref(), Some(exe.as_ref()), v153), want, "{exe}");
+        assert_eq!(is_game_process(name.as_ref(), || Some(exe.into()), v153), want, "{exe}");
     }
 }
 
@@ -99,4 +99,9 @@ fn scrub_launch_logs_masks_every_password_and_leaves_other_files() {
     // Running again changes nothing.
     scrub_launch_logs(tmp.path());
     assert_eq!(read("Launch.log"), format!("{}Log: other\r\n{}", line("***"), line("***")).into_bytes());
+}
+
+#[test]
+fn exe_path_reads_a_running_process() {
+    assert_eq!(exe_path(std::process::id()), Some(std::env::current_exe().unwrap()));
 }

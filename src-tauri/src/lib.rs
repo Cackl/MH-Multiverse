@@ -53,7 +53,7 @@ static CLOSE_ACKED: AtomicU64 = AtomicU64::new(0);
 /// Hands the close to the window, which checks for unsaved edits and a running
 /// update, then calls `exit_app`. If the window doesn't answer within 3 s it is
 /// hung, so the server is stopped gracefully and the app exits from here.
-// ponytail: the fallback drops unsaved edits, the hung window couldn't save them anyway.
+// The fallback drops unsaved edits, the hung window couldn't save them anyway.
 fn request_close(app: &AppHandle) {
     let id = CLOSE_REQUESTS.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit("close-requested", id);

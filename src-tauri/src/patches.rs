@@ -180,7 +180,7 @@ fn value_error(value_type: &str, v: &JsonValue) -> Option<String> {
             let Some(obj) = v.as_object() else { return Some("Properties needs an object.".into()) };
             return obj.keys().find(|k| !is_property(k)).map(|k| format!("Unknown property {k}."));
         }
-        // ponytail: unknown ValueTypes pass (test fixtures use made-up ones). Refuse them too if users hit it.
+        // Unknown ValueTypes pass (test fixtures use made-up ones).
         _ => return None,
     };
     if ok {
