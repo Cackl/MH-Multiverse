@@ -54,9 +54,8 @@
   $: activeSchema = activeSection === 'all'
     ? { id: 'all', label: 'All settings', subsections: otherSettings(values, defaults, descriptions) } as NavSection
     : CONFIG_SCHEMA.find(s => s.id === activeSection)!
-  $: allFields = activeSchema.fields
-    ?? activeSchema.subsections?.flatMap(s => s.fields)
-    ?? []
+  // Only the fields shown for this version, so Reset doesn't write hidden Infinity keys on 1.48
+  $: pageFields = fieldsFor(activeSchema.fields ?? activeSchema.subsections?.flatMap(s => s.fields) ?? [], $activeCaps.infinity)
   // A query shows matching settings from every page in place of the page, editable the same way
   $: searching = loaded && query.trim() !== ''
   $: sections = searching
@@ -68,7 +67,7 @@
   $: changes = changedValues(values, savedValues)
   $: dirty = loaded && Object.keys(changes).length > 0
   $: edited = editedPages(changes)
-  $: pageDirty = allFields.some(f => changes[f.section]?.[f.key] !== undefined)
+  $: pageDirty = pageFields.some(f => changes[f.section]?.[f.key] !== undefined)
   // Only edits are checked, so an odd value already in Config.ini doesn't block saving. Going back to the default is always allowed.
   $: editError = (field: Field): string | null => {
     const v = changes[field.section]?.[field.key]
@@ -119,7 +118,7 @@
   // Reset and Revert only edit this page's fields on screen. Save writes every page's edits.
   function fillPage(src: IniData) {
     saveError = ''
-    for (const field of allFields) setValue(field, src[field.section]?.[field.key] ?? '')
+    for (const field of pageFields) setValue(field, src[field.section]?.[field.key] ?? '')
   }
 
   // Reactive so the fields re-render when values change from code (Reset, Revert, Save)
@@ -137,6 +136,7 @@
     (values[field.section]?.[field.key] ?? '') !== (savedValues[field.section]?.[field.key] ?? '')
 
   $: defaultOf = (field: Field): string => defaults[field.section]?.[field.key] ?? ''
+  $: pageDefault = pageFields.every(f => getValue(f) === defaultOf(f))
 
   const isOn = (v: string) => v.toLowerCase() === 'true'
 
@@ -692,7 +692,7 @@
         {#if saveSuccess}
           <span class="feedback-ok">Saved</span>
         {/if}
-        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded || searching}>Reset to Defaults</button>
+        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded || searching || pageDefault}>Reset to Defaults</button>
         <button class="btn btn-sm btn-outline" on:click={() => fillPage(savedValues)} disabled={!pageDirty || searching}>Revert</button>
         <button class="btn btn-sm btn-accent" class:btn-pulse={dirty} on:click={save} disabled={!dirty}>Save</button>
       </div>
