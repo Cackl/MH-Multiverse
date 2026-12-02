@@ -10,7 +10,7 @@
   import { activeCaps, appConfig, setUnsaved, setConsolePresets, serverRunning, setShutdownConfig, setApacheAutoStart, logFilterThreshold, type ShutdownConfig } from '../lib/store'
   import { FALLBACK_COMMANDS, type Cmd } from '../lib/serverCommands'
   import { acUpdate, acComplete, acKey, type Ac } from '../lib/cmdAutocomplete'
-  import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, type Field, type NavSection } from '../lib/configMeta'
+  import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldPlace, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
   import { tip } from '../lib/tooltip'
   import PanelSidebar from './PanelSidebar.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -48,21 +48,36 @@
   let saveError = ''
   let saveSuccess = false
   let presets: string[] = []
+  let query = ''
+  let searchInput: HTMLInputElement
+
+  // The panel only exists while the Config tab is open, so Ctrl+F here never takes over another tab
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && searchInput) {
+      e.preventDefault()
+      searchInput.focus()
+      searchInput.select()
+    }
+  }
 
   $: canLoad = !!$appConfig.server_exe
   $: activeSchema = activeSection === 'all'
     ? { id: 'all', label: 'All settings', subsections: otherSettings(values, defaults, descriptions) } as NavSection
     : CONFIG_SCHEMA.find(s => s.id === activeSection)!
-  $: allFields = activeSchema.fields
-    ?? activeSchema.subsections?.flatMap(s => s.fields)
-    ?? []
-  $: sections = activeSchema.subsections
+  // Only the fields shown for this version, so Reset doesn't write hidden Infinity keys on 1.48
+  $: pageFields = fieldsFor(activeSchema.fields ?? activeSchema.subsections?.flatMap(s => s.fields) ?? [], $activeCaps.infinity)
+  // A query shows matching settings from every page in place of the page, editable the same way
+  $: searching = loaded && query.trim() !== ''
+  $: sections = searching
+    ? searchConfig(query, $activeCaps.infinity, otherSettings(values, defaults, descriptions))
+    : activeSchema.subsections
     ? activeSchema.subsections.map(s => ({ title: s.title, fields: fieldsFor(s.fields, $activeCaps.infinity) }))
     : [{ title: activeSchema.label, fields: fieldsFor(activeSchema.fields ?? [], $activeCaps.infinity) }]
   // Every page counts, so switching section keeps the guard and Save keeps the other pages' edits.
   $: changes = changedValues(values, savedValues)
   $: dirty = loaded && Object.keys(changes).length > 0
-  $: pageDirty = allFields.some(f => changes[f.section]?.[f.key] !== undefined)
+  $: edited = editedPages(changes)
+  $: pageDirty = pageFields.some(f => changes[f.section]?.[f.key] !== undefined)
   // Only edits are checked, so an odd value already in Config.ini doesn't block saving. Going back to the default is always allowed.
   $: editError = (field: Field): string | null => {
     const v = changes[field.section]?.[field.key]
@@ -95,7 +110,7 @@
   async function save() {
     saveError = ''
     saveSuccess = false
-    const bad = [...new Set(schemaFields.filter(f => editError(f)).map(f => f.label))]
+    const bad = schemaFields.filter(f => editError(f)).map(fieldPlace)
     if (bad.length) {
       saveError = `Fix these fields first: ${bad.join(', ')}`
       return
@@ -113,7 +128,7 @@
   // Reset and Revert only edit this page's fields on screen. Save writes every page's edits.
   function fillPage(src: IniData) {
     saveError = ''
-    for (const field of allFields) setValue(field, src[field.section]?.[field.key] ?? '')
+    for (const field of pageFields) setValue(field, src[field.section]?.[field.key] ?? '')
   }
 
   // Reactive so the fields re-render when values change from code (Reset, Revert, Save)
@@ -131,6 +146,7 @@
     (values[field.section]?.[field.key] ?? '') !== (savedValues[field.section]?.[field.key] ?? '')
 
   $: defaultOf = (field: Field): string => defaults[field.section]?.[field.key] ?? ''
+  $: pageDefault = pageFields.every(f => getValue(f) === defaultOf(f))
 
   const isOn = (v: string) => v.toLowerCase() === 'true'
 
@@ -285,6 +301,8 @@
   })
 </script>
 
+<svelte:window on:keydown={onKey} />
+
 <div class="config-panel">
   <div class="panel-bg"></div>
   <div class="grid-overlay"></div>
@@ -317,15 +335,28 @@
         </svg>
       </button>
     </svelte:fragment>
+    {#if loaded}
+      <div class="config-search">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" class="search-input" placeholder="Search settings..." aria-label="Search settings" bind:this={searchInput}
+            bind:value={query} on:keydown={(e) => e.key === 'Escape' && (query = '')}>
+        </div>
+      </div>
+    {/if}
     <div class="config-nav-list">
       {#each CONFIG_SCHEMA as section}
         {#if section.id === 'all'}<div class="nav-divider"></div>{/if}
         <button
           class="side-item"
-          class:active={activeSection === section.id}
-          on:click={() => activeSection = lastSection = section.id}
+          class:active={!searching && activeSection === section.id}
+          on:click={() => { query = ''; activeSection = lastSection = section.id }}
         >
           <span class="side-name">{section.label}</span>
+          {#if edited.has(section.id)}<span class="edit-dot" aria-label="Unsaved changes" use:tip={'Unsaved changes'}></span>{/if}
         </button>
       {/each}
     </div>
@@ -344,7 +375,7 @@
         </div>
         <div class="notice-text">Set the server executable path in App settings to load configuration.</div>
       </div>
-    {:else if activeSection === 'multiverse'}
+    {:else if activeSection === 'multiverse' && !searching}
       <div class="config-content">
         <header class="page-head">
           <h3 class="page-title">Multiverse</h3>
@@ -585,13 +616,17 @@
         {/if}
 
         <header class="page-head">
-          <h3 class="page-title">{activeSchema.label}</h3>
+          <h3 class="page-title">{searching ? 'Search results' : activeSchema.label}</h3>
         </header>
 
         <div class="config-body">
           <div class="content-col hang">
+          {#if searching && !sections.length}
+            <div class="no-results">No settings match</div>
+          {/if}
           {#each sections as section}
-            {#if activeSchema.subsections}
+            {@const raw = searching ? section.title.startsWith('All settings ›') : activeSection === 'all'}
+            {#if searching || activeSchema.subsections}
               <div class="subsection-title">{section.title}</div>
             {/if}
 
@@ -600,7 +635,7 @@
               {@const def = defaultOf(field)}
               {@const err = editError(field)}
               <div class="cfg-row">
-                <span class="cfg-name" class:raw={activeSection === 'all'}>
+                <span class="cfg-name" class:raw>
                   {field.label}
                   {#if field.description}<button class="info-btn" aria-label="About {field.label}" use:tip={field.description}>?</button>{/if}
                 </span>
@@ -631,7 +666,7 @@
                   {:else if field.type === 'number'}
                     <input type="number" class="config-input num" aria-label={field.label} min={field.min} max={field.max} step="any" value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
                   {:else}
-                    <input type="text" class="config-input" class:raw={activeSection === 'all'} aria-label={field.label} value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
+                    <input type="text" class="config-input" class:raw aria-label={field.label} value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
                   {/if}
                 </div>
 
@@ -661,7 +696,7 @@
       <!-- Footer -->
       <div class="panel-footer">
         {#if dirty}
-          <span class="dirty-badge">Unsaved changes</span>
+          <span class="dirty-badge">Unsaved changes on {edited.size} {edited.size === 1 ? 'page' : 'pages'}</span>
         {/if}
         {#if saveError}
           <span class="feedback-error">{saveError}</span>
@@ -669,8 +704,8 @@
         {#if saveSuccess}
           <span class="feedback-ok">Saved</span>
         {/if}
-        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded}>Reset to Defaults</button>
-        <button class="btn btn-sm btn-outline" on:click={() => fillPage(savedValues)} disabled={!pageDirty}>Revert</button>
+        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded || searching || pageDefault}>Reset to Defaults</button>
+        <button class="btn btn-sm btn-outline" on:click={() => fillPage(savedValues)} disabled={!pageDirty || searching}>Revert</button>
         <button class="btn btn-sm btn-accent" class:btn-pulse={dirty} on:click={save} disabled={!dirty}>Save</button>
       </div>
 
@@ -700,6 +735,25 @@
 
   .config-nav-list {
     padding: 6px;
+  }
+
+  .config-search {
+    padding: 8px 6px 0;
+    display: flex;
+  }
+
+  .no-results {
+    color: var(--text-3);
+    font-size: 12px;
+    padding: 12px 0;
+  }
+
+  .edit-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber-bright);
+    flex-shrink: 0;
   }
 
   .nav-divider {

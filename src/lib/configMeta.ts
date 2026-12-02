@@ -317,10 +317,20 @@ export const CONFIG_SCHEMA: NavSection[] = [
 ]
 
 /** "Section.Key" for every key a named page above already shows. */
-const SCHEMA_KEYS = new Set(
-  CONFIG_SCHEMA.flatMap(p => [...(p.fields ?? []), ...(p.subsections ?? []).flatMap(s => s.fields)])
-    .map(f => `${f.section}.${f.key}`)
+/** "Section.Key" to the page that shows it and its "Label (Group)" name. Keys missing here are on All settings. */
+const PLACE = new Map(
+  CONFIG_SCHEMA.flatMap(p => [
+    ...(p.fields ?? []).map(f => [f, `${f.label} (${p.label})`] as const),
+    ...(p.subsections ?? []).flatMap(s => s.fields.map(f => [f, `${f.label} (${s.title})`] as const)),
+  ].map(([f, name]) => [`${f.section}.${f.key}`, { page: p.id, name }] as const))
 )
+const SCHEMA_KEYS = new Set(PLACE.keys())
+
+/** A field's label and the group it's in, like "Port (Web frontend)", so two fields with the same label can be told apart.
+ *  Group titles are unique across pages, so the page isn't needed. */
+export function fieldPlace(field: Field): string {
+  return PLACE.get(`${field.section}.${field.key}`)?.name ?? `${field.key} (${field.section})`
+}
 
 type IniData = Record<string, Record<string, string>>
 
@@ -382,4 +392,28 @@ export function otherSettings(values: IniData, defaults: IniData, descriptions: 
     })
     return { title: section, fields }
   }).filter(s => s.fields.length)
+}
+
+/** Settings matching every word of the query in their label, INI key, description or group title, across all pages
+ *  and All settings (`other`, from otherSettings). Groups are titled "Page › Group". Empty query gives no groups. */
+export function searchConfig(query: string, hasInfinity: boolean, other: SubSection[]): SubSection[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const pages = [
+    ...CONFIG_SCHEMA.map(p => ({ label: p.label, groups: p.subsections ?? (p.fields ? [{ title: '', fields: p.fields }] : []) })),
+    { label: 'All settings', groups: other },
+  ]
+  return pages.flatMap(p => p.groups.map(g => ({
+    title: g.title ? `${p.label} › ${g.title}` : p.label,
+    fields: fieldsFor(g.fields, hasInfinity).filter(f => {
+      const text = `${f.label} ${f.key} ${f.description} ${g.title}`.toLowerCase()
+      return words.every(w => text.includes(w))
+    }),
+  }))).filter(g => g.fields.length)
+}
+
+/** Ids of the pages holding these changes (from changedValues). */
+export function editedPages(changes: IniData): Set<string> {
+  return new Set(Object.entries(changes).flatMap(([section, keys]) =>
+    Object.keys(keys).map(key => PLACE.get(`${section}.${key}`)?.page ?? 'all')))
 }
