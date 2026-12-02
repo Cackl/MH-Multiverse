@@ -10,7 +10,7 @@
   import { activeCaps, appConfig, setUnsaved, setConsolePresets, serverRunning, setShutdownConfig, setApacheAutoStart, logFilterThreshold, type ShutdownConfig } from '../lib/store'
   import { FALLBACK_COMMANDS, type Cmd } from '../lib/serverCommands'
   import { acUpdate, acComplete, acKey, type Ac } from '../lib/cmdAutocomplete'
-  import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
+  import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldPlace, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
   import { tip } from '../lib/tooltip'
   import PanelSidebar from './PanelSidebar.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -101,7 +101,7 @@
   async function save() {
     saveError = ''
     saveSuccess = false
-    const bad = [...new Set(schemaFields.filter(f => editError(f)).map(f => f.label))]
+    const bad = schemaFields.filter(f => editError(f)).map(fieldPlace)
     if (bad.length) {
       saveError = `Fix these fields first: ${bad.join(', ')}`
       return

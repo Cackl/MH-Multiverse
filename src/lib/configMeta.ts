@@ -317,12 +317,20 @@ export const CONFIG_SCHEMA: NavSection[] = [
 ]
 
 /** "Section.Key" for every key a named page above already shows. */
-/** "Section.Key" to the id of the page that shows it. Keys missing here are on All settings. */
-const PAGE_OF = new Map(
-  CONFIG_SCHEMA.flatMap(p => [...(p.fields ?? []), ...(p.subsections ?? []).flatMap(s => s.fields)]
-    .map(f => [`${f.section}.${f.key}`, p.id] as const))
+/** "Section.Key" to the page that shows it and its "Label (Group)" name. Keys missing here are on All settings. */
+const PLACE = new Map(
+  CONFIG_SCHEMA.flatMap(p => [
+    ...(p.fields ?? []).map(f => [f, `${f.label} (${p.label})`] as const),
+    ...(p.subsections ?? []).flatMap(s => s.fields.map(f => [f, `${f.label} (${s.title})`] as const)),
+  ].map(([f, name]) => [`${f.section}.${f.key}`, { page: p.id, name }] as const))
 )
-const SCHEMA_KEYS = new Set(PAGE_OF.keys())
+const SCHEMA_KEYS = new Set(PLACE.keys())
+
+/** A field's label and the group it's in, like "Port (Web frontend)", so two fields with the same label can be told apart.
+ *  Group titles are unique across pages, so the page isn't needed. */
+export function fieldPlace(field: Field): string {
+  return PLACE.get(`${field.section}.${field.key}`)?.name ?? `${field.key} (${field.section})`
+}
 
 type IniData = Record<string, Record<string, string>>
 
@@ -407,5 +415,5 @@ export function searchConfig(query: string, hasInfinity: boolean, other: SubSect
 /** Ids of the pages holding these changes (from changedValues). */
 export function editedPages(changes: IniData): Set<string> {
   return new Set(Object.entries(changes).flatMap(([section, keys]) =>
-    Object.keys(keys).map(key => PAGE_OF.get(`${section}.${key}`) ?? 'all')))
+    Object.keys(keys).map(key => PLACE.get(`${section}.${key}`)?.page ?? 'all')))
 }
