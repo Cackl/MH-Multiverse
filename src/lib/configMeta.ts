@@ -383,3 +383,21 @@ export function otherSettings(values: IniData, defaults: IniData, descriptions: 
     return { title: section, fields }
   }).filter(s => s.fields.length)
 }
+
+/** Settings matching every word of the query in their label, INI key, description or group title, across all pages
+ *  and All settings (`other`, from otherSettings). Groups are titled "Page › Group". Empty query gives no groups. */
+export function searchConfig(query: string, hasInfinity: boolean, other: SubSection[]): SubSection[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const pages = [
+    ...CONFIG_SCHEMA.map(p => ({ label: p.label, groups: p.subsections ?? (p.fields ? [{ title: '', fields: p.fields }] : []) })),
+    { label: 'All settings', groups: other },
+  ]
+  return pages.flatMap(p => p.groups.map(g => ({
+    title: g.title ? `${p.label} › ${g.title}` : p.label,
+    fields: fieldsFor(g.fields, hasInfinity).filter(f => {
+      const text = `${f.label} ${f.key} ${f.description} ${g.title}`.toLowerCase()
+      return words.every(w => text.includes(w))
+    }),
+  }))).filter(g => g.fields.length)
+}
