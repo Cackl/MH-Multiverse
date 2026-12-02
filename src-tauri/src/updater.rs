@@ -660,7 +660,7 @@ async fn run_update_inner(
 
 /// After a failed install, copies the replaced files and then the targets back from the pre-update
 /// backup, carrying on past errors. Returns the install error with what happened to the rollback.
-/// ponytail: files new in the build and the blacklisted .sip files stay as the update left them.
+/// Files new in the build and the blacklisted .sip files stay as the update left them.
 fn roll_back(server_dir: &Path, manifest: &BackupManifest, error: String) -> String {
     let backup_dir = server_dir.join("Backups").join(&manifest.id);
     let mut failed = None;
@@ -823,7 +823,7 @@ pub fn list_backups(server_exe: String) -> Result<Vec<BackupManifest>, String> {
 
 /// Deletes the oldest automatic (pre-update and pre-restore) backups beyond the newest `keep`,
 /// except `spare`. 0 keeps all. Manual backups are never deleted.
-/// ponytail: best effort, a backup that can't be deleted is left for the next run.
+/// Best effort, a backup that can't be deleted is left for the next run.
 fn prune_auto_backups(server_dir: &Path, keep: u32, spare: &[&str]) {
     if keep == 0 {
         return;
@@ -904,7 +904,7 @@ fn restore(server_exe: &str, backup_id: &str) -> Result<Vec<String>, String> {
 /// Copies the backup's targets back (or just `only` of them), and with `roll_back` the files its
 /// update replaced, after backing up what they replace. Returns the names that copies switched the
 /// other way were moved aside to.
-/// ponytail: a roll back leaves files new in the newer build in place, as a failed install does.
+/// A roll back leaves files new in the newer build in place, as a failed install does.
 fn restore_from(server_exe: &str, backup_id: &str, roll_back: bool, only: Option<&[String]>) -> Result<Vec<String>, String> {
     let (server_dir, backup_dir) = backup_dir(server_exe, backup_id)?;
 

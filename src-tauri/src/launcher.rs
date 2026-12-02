@@ -264,7 +264,7 @@ pub fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), Strin
         args.push(format!("-ResY={}", opts.resolution_height));
     }
 
-    // ponytail: split on whitespace, so a single argument can't contain spaces; add quote parsing if needed
+    // Split on whitespace, so a single argument can't contain spaces.
     args.extend(opts.extra_args.split_whitespace().map(String::from));
 
     if !server.email.is_empty() && opts.auto_login {

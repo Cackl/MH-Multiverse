@@ -47,7 +47,7 @@ const LUNAR_NEW_YEAR = ('205 124 212 201 122 209 129 218 207 126 214 203 123 210
 
 /**
  * The Gregorian date (UTC midnight) of a lunar date in the lunar year that starts in `year`, or
- * null when it isn't known. ponytail: first lunar month only (every month has at least 29 days),
+ * null when it isn't known. First lunar month only (every month has at least 29 days),
  * which covers the stock Lunar New Year rule; other months need .NET's month table.
  */
 export function lunarToGregorian(year: number, month: number, day: number): Date | null {
@@ -123,7 +123,7 @@ export function eventMode(rules: ScheduleRule[], id: string): EventMode {
  * only runs this event is switched off (so On schedule can bring it back), any other rule of
  * its own is removed, and rotation slots are blanked so the other weeks don't shift. On
  * schedule then puts it back where the stock schedule has it. Always on keeps that and adds it
- * to ALWAYS_RULE. ponytail: stock rules are matched by name, which is unique in v52.
+ * to ALWAYS_RULE. Stock rules are matched by name, which is unique in v52.
  */
 export function setEventMode(rules: ScheduleRule[], stock: ScheduleRule[], id: string, mode: EventMode): ScheduleRule[] {
   let out = rules.flatMap(r => {

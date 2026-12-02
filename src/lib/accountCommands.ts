@@ -90,7 +90,7 @@ async function ensureReady(t: Required<Timing>): Promise<{ error: string } | { s
   }
   if (!get(serverReady)) t.onStatus('Waiting for the server to finish starting...')
   for (let waited = 0; !get(serverReady); waited += t.pollMs) {
-    // ponytail: with no ready line (console logging turned off) this waits the full timeout, then
+    // With no ready line (console logging turned off) this waits the full timeout, then
     // sends anyway; stdin buffers the command and the database check decides.
     if (waited >= t.startTimeoutMs) break
     if (waited > 0 && !(await serverIsRunning())) return { error: 'The server stopped while starting.' }
