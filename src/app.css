@@ -195,6 +195,18 @@ html, body {
   font-size: 13px;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Text worth copying: fields, logs, paths, IDs, error messages. */
+input, textarea,
+.log-view, .log, .notes-body,
+.path-value, .url-value, .session-mono, .header-email, .summary-value,
+.cell-mono, .mission-path, .username-value,
+.error, .err, .feedback-error, .field-error, .field-error-msg, .filename-error,
+.value-error, .cfg-error, .notice-error, .launch-error, .update-error, .lv-error,
+.header-error, .reload-error {
+  user-select: text;
 }
 
 #app {
@@ -1416,7 +1428,9 @@ button.side-item.active:hover, .side-item[role="button"].active:hover { color: v
 .path-value {
   flex: 1;
   font-size: 11px;
-  overflow: hidden;
+  /* Scrollable but no scrollbar, so drag-selecting past the edge scrolls to the end of a long path. */
+  overflow-x: auto;
+  scrollbar-width: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

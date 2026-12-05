@@ -271,7 +271,7 @@
         <div class="detail-fields">
           <div class="field-group">
             <span class="field-label">Username</span>
-            <div class="field-value">
+            <div class="field-value username-value">
               {#if activeServer.email}
                 {activeServer.email}
               {:else}

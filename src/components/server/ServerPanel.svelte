@@ -41,6 +41,18 @@
   let stoppingApache = false
   let scrollLocked = false
   let logEl: HTMLDivElement
+
+  // Log lines are flex rows, which Chromium copies as one line per span. Rebuild them as "time LEVEL msg".
+  function copyLog(e: ClipboardEvent) {
+    const sel = getSelection()
+    if (!sel?.rangeCount) return
+    const frag = sel.getRangeAt(0).cloneContents()
+    const lines = frag.querySelectorAll('.log-line')
+    const rows: ParentNode[] = lines.length ? [...lines] : [frag]
+    if (!rows.some(r => r.children.length > 1)) return
+    e.clipboardData?.setData('text/plain', rows.map(r => [...r.children].map(c => c.textContent).join(' ')).join('\n'))
+    e.preventDefault()
+  }
   let dashboardPort = DASHBOARD_PORT_DEFAULT
   let dashboardPath = '/Dashboard/'
 
@@ -266,7 +278,7 @@
   </div>
 
   <div class="console-area">
-    <div class="log-view" bind:this={logEl}>
+    <div class="log-view" bind:this={logEl} on:copy={copyLog}>
       {#each filtered as line (line.id)}
         <div class="log-line">
           {#if line.time}
@@ -526,7 +538,6 @@
   .log-ts {
     color: var(--console-text-dim);
     flex-shrink: 0;
-    user-select: none;
   }
 
   .log-lvl {
