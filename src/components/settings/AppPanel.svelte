@@ -310,7 +310,7 @@
                 <h3>MH Multiverse</h3>
                 <p>{version} -- Tauri 2 + Svelte 5 + Rust</p>
               </div>
-              <button class="btn btn-outline btn-sm github-link" on:click={() => openUrl(REPO_URL)}>View on GitHub</button>
+              <button class="btn btn-outline btn-sm github-link" use:tip={REPO_URL} on:click={() => openUrl(REPO_URL)}>View on GitHub</button>
             </div>
 
             <div class="section-divider"><span>Updates</span></div>
@@ -322,7 +322,7 @@
                     <div class="update-title">Update available: v{$appUpdate.current} → v{$appUpdate.latest}</div>
                     <div class="update-sub">Released {formatDate($appUpdate.notes[0]?.published_at ?? null)}</div>
                   </div>
-                  <button class="btn btn-outline btn-sm" on:click={() => openUrl($appUpdate.html_url)}>Release page</button>
+                  <button class="btn btn-outline btn-sm" use:tip={$appUpdate.html_url} on:click={() => openUrl($appUpdate.html_url)}>Release page</button>
                 </div>
 
                 {#if breakingVersions.length}

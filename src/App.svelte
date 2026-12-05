@@ -22,7 +22,15 @@
       initServerEventBridge(),
     ])
   })
+
+  // The wheel over a focused number field would change its value.
+  function blockNumberWheel(e: WheelEvent) {
+    const t = e.target
+    if (t instanceof HTMLInputElement && t.type === 'number' && t === document.activeElement) e.preventDefault()
+  }
 </script>
+
+<svelte:window on:wheel|capture|nonpassive={blockNumberWheel} />
 
 <div class="chrome">
   <Titlebar />

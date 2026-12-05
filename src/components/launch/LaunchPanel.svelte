@@ -156,26 +156,17 @@
     return h === 'localhost' || h === '127.0.0.1'
   }
 
-  async function openDashboard() {
-    if (!activeServer) return
-    let url: string
-    if (activeServer.is_local || isLocalhost(activeServer.host)) {
-      // isLocalhost kept as legacy fallback for pre-migration records
-      url = `http://localhost:${dashboardPort}${dashboardPath}`
-    } else {
-      const scheme = activeServer.use_https ? 'https' : 'http'
-      const host   = await invoke<string>('normalize_host', { raw: activeServer.host })
-      url = `${scheme}://${host}/Dashboard/`
-    }
-    await openUrl(url)
+  // isLocalhost kept as legacy fallback for pre-migration records
+  $: remote = !!activeServer && !activeServer.is_local && !isLocalhost(activeServer.host)
+  // Resolved up front so the Home and Dashboard tooltips show the URL the buttons open.
+  let siteHost = ''
+  $: if (remote && activeServer) {
+    const raw = activeServer.host
+    invoke<string>('normalize_host', { raw }).then(h => { if (activeServer?.host === raw) siteHost = h })
   }
-
-  async function openHome() {
-    if (!activeServer) return
-    const scheme = activeServer.use_https ? 'https' : 'http'
-    const host = await invoke<string>('normalize_host', { raw: activeServer.host })
-    await openUrl(`${scheme}://${host}/`)
-  }
+  $: siteBase = `${activeServer?.use_https ? 'https' : 'http'}://${siteHost}`
+  $: homeUrl = `${siteBase}/`
+  $: dashboardUrl = remote ? `${siteBase}/Dashboard/` : `http://localhost:${dashboardPort}${dashboardPath}`
 
 
   function openOverlaySettings() {
@@ -271,7 +262,7 @@
         <div class="detail-fields">
           <div class="field-group">
             <span class="field-label">Username</span>
-            <div class="field-value">
+            <div class="field-value username-value">
               {#if activeServer.email}
                 {activeServer.email}
               {:else}
@@ -294,10 +285,10 @@
         {#if $launchError}
           <div class="launch-error">{$launchError}</div>
         {/if}
-        {#if !activeServer.is_local && !isLocalhost(activeServer.host)}
-          <button class="btn btn-secondary" on:click={openHome}>Home</button>
+        {#if remote}
+          <button class="btn btn-secondary" use:tip={homeUrl} on:click={() => openUrl(homeUrl)}>Home</button>
         {/if}
-        <button class="btn btn-secondary" on:click={openDashboard}>Dashboard</button>
+        <button class="btn btn-secondary" use:tip={dashboardUrl} on:click={() => openUrl(dashboardUrl)}>Dashboard</button>
         {#if switchTo && !$launchError}
           <span class="switch-note" class:warn={$serverRunning} use:tip={switchTo.name}>
             {$serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
