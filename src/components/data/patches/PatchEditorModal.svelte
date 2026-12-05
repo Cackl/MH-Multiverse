@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { tip } from '../../../lib/tooltip'
   import { askConfirm, setUnsaved } from '../../../lib/store'
   import type { PatchEntry } from '../../../lib/patchesMeta'
   import type { PrototypeMatch } from '../../../lib/prototypes'
@@ -236,7 +237,7 @@
           <path d="m2 12 10 5 10-5"/>
         </svg>
         <span class="modal-display-name" id="pe-title">{title}</span>
-        {#if fileName}<span class="pe-sub" title={fileName}>{fileName}</span>{/if}
+        {#if fileName}<span class="pe-sub" use:tip={fileName}>{fileName}</span>{/if}
       </div>
       <div class="pe-head-acts">
         {#if started}
