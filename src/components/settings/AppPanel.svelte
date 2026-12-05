@@ -125,12 +125,12 @@
 
   const themes = [
     { id: '',              label: 'Blue' },
-    { id: 'mh-itembase',   label: 'Item Base' },
-    { id: 'light',         label: 'Light' },
     { id: 'phoenix',       label: 'Phoenix' },
     { id: 'tahiti',        label: 'Tahiti' },
+    { id: 'gamma',         label: 'Gamma' },
+    { id: 'mh-itembase',   label: 'Item Base' },
     { id: 'grey',          label: 'Grey' },
-    { id: 'blue-grey',     label: 'Slate' },
+    { id: 'light',         label: 'Light' },
     { id: 'high-contrast', label: 'High Contrast' },
   ]
 </script>
