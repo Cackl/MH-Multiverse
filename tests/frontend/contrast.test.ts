@@ -128,7 +128,7 @@ describe('dimmed rows (off / disabled / banned items that still show readable te
 describe('theme contrast', () => {
   it('finds every shipped theme block', () => {
     expect(Object.keys(themes).sort()).toEqual(
-      ['blue-grey', 'default', 'grey', 'high-contrast', 'light', 'mh-itembase', 'phoenix', 'tahiti'].sort(),
+      ['default', 'gamma', 'grey', 'high-contrast', 'light', 'mh-itembase', 'phoenix', 'tahiti'].sort(),
     )
   })
 

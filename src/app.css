@@ -558,30 +558,6 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
 
-/* ── Grid overlay (shared decorative background) ── */
-.grid-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.02;
-  background-image:
-    linear-gradient(var(--text-0) 1px, transparent 1px),
-    linear-gradient(90deg, var(--text-0) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
-
-/* ── Panel background gradient ── */
-.panel-bg {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    var(--panel-grad-top) 0%,
-    transparent var(--panel-grad-mid)
-  );
-}
-
 [data-theme="mh-itembase"] {
   --bg-0: #04101a;
   --bg-1: #081826;
@@ -687,19 +663,19 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 
 [data-theme="phoenix"] {
-  /* Surface layers */
-  --bg-0: #08090c;
-  --bg-1: #0e1015;
-  --bg-2: #14161d;
-  --bg-3: #1a1d27;
-  --bg-4: #222634;
+  /* Surface layers (neutral) */
+  --bg-0: #080808;
+  --bg-1: #0d0d0d;
+  --bg-2: #121212;
+  --bg-3: #181818;
+  --bg-4: #202020;
 
   /* Accent */
-  --accent:             #d66a1f;
-  --accent-bright:      #f28a2e;
-  --accent-dim:         #a94d16;
-  --accent-glow:        rgba(214, 106, 31, 0.08);
-  --accent-glow-strong: rgba(242, 138, 46, 0.16);
+  --accent:             #f26419;
+  --accent-bright:      #ffa22e;
+  --accent-dim:         #c2271a;
+  --accent-glow:        rgba(242, 100, 25, 0.10);
+  --accent-glow-strong: rgba(255, 162, 46, 0.22);
 
   /* Semantic */
   --red:           #c94a3a;
@@ -711,35 +687,35 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   --blue-dim:      rgba(46, 134, 193, 0.10);
 
   /* Borders */
-  --border:     #252836;
-  --border-mid: #5a5d6d;
-  --border-lit: #595e7c;
+  --border:     #222222;
+  --border-mid: #646464;
+  --border-lit: #6a6a6a;
 
   /* Text */
-  --text-0: #edf1f5;
-  --text-1: #b0bac4;
-  --text-2: #8c9dae;
-  --text-3: #798793;
+  --text-0: #f1f1f1;
+  --text-1: #bababa;
+  --text-2: #9d9d9d;
+  --text-3: #8b8b8b;
 
   /* Semantic text colours */
   --text-error:   #d96759;
   --text-success: var(--green-bright);
-  --text-warning: #e0ab2f;
+  --text-warning: #e8c437;
 
   /* Amber / orange */
-  --amber:        #c97a16;
-  --amber-bright: #f0a93a;
-  --amber-dim:    rgba(201, 122, 22, 0.12);
+  --amber:        #c9a516;
+  --amber-bright: #e8c437;
+  --amber-dim:    rgba(201, 165, 22, 0.12);
 
   /* Purple (debug log, custom tags) */
   --purple:       #a080d0;
   --purple-dim:   rgba(160, 128, 208, 0.12);
 
   /* Panel background gradient */
-  --panel-grad-top: rgba(214, 106, 31, 0.07);
+  --panel-grad-top: rgba(242, 100, 25, 0.09);
 
   /* Sidebar background */
-  --sidebar-bg: rgba(8, 9, 12, 0.5);
+  --sidebar-bg: rgba(8, 8, 8, 0.5);
 
   /* Console */
   --console-bg:       var(--bg-0);
@@ -876,74 +852,6 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   --console-text-dim: #a6a6a6;
 }
 
-[data-theme="blue-grey"] {
-  /* Surface layers */
-  --bg-0: #0f1218;
-  --bg-1: #141924;
-  --bg-2: #1a2030;
-  --bg-3: #21283a;
-  --bg-4: #283049;
-
-  /* Accent */
-  --accent:             #3794ff;
-  --accent-bright:      #6cb6ff;
-  --accent-dim:         #1f6fbe;
-  --accent-glow:        rgba(55, 148, 255, 0.16);
-  --accent-glow-strong: rgba(108, 182, 255, 0.30);
-
-  /* Semantic */
-  --red:           #f14c4c;
-  --red-dim:       rgba(241, 76, 76, 0.14);
-  --green:         #4ec9b0;
-  --green-bright:  #6ee7c8;
-  --green-dim:     rgba(78, 201, 176, 0.14);
-  --blue:          #4da3ff;
-  --blue-dim:      rgba(77, 163, 255, 0.14);
-
-  /* Borders */
-  --border:     #2f3a52;
-  --border-mid: #566179;
-  --border-lit: #556585;
-
-  /* Text */
-  --text-0: #f3f6fb;
-  --text-1: #d6deeb;
-  --text-2: #b6c2d4;
-  --text-3: #8f9bb0;
-
-  /* Semantic text */
-  --text-error:   #f36969;
-  --text-success: var(--green-bright);
-  --text-warning: #f0c674;
-
-  /* Amber */
-  --amber:        #d7ba7d;
-  --amber-bright: #f0c674;
-  --amber-dim:    rgba(215, 186, 125, 0.14);
-
-  /* Purple */
-  --purple:       #c586c0;
-  --purple-dim:   rgba(197, 134, 192, 0.14);
-
-  /* Z-index */
-
-  /* Panel gradient */
-  --panel-grad-top: rgba(55, 148, 255, 0.10);
-
-  /* Sidebar */
-  --sidebar-bg: rgba(15, 18, 24, 0.75);
-
-  /* Chrome */
-  --chrome-footer-bg: rgba(0, 0, 0, 0.28);
-  --chrome-sunken-bg: rgba(0, 0, 0, 0.20);
-
-  /* Console */
-  --console-bg:       #0c0f14;
-  --console-cmd-bg:   #1a2030;
-  --console-text:     #d6deeb;
-  --console-text-dim: #aab4c5;
-}
-
 /* High Contrast: every text token is at least 7:1 (WCAG AAA) */
 [data-theme="high-contrast"] {
   /* Surface layers */
@@ -997,6 +905,65 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
   /* No panel gradient */
   --panel-grad-top: transparent;
+}
+
+[data-theme="gamma"] {
+  /* Surfaces (neutral) */
+  --bg-0:  #080808;
+  --bg-1:  #0d0d0d;
+  --bg-2:  #121212;
+  --bg-3:  #181818;
+  --bg-4:  #202020;
+
+  /* Accent */
+  --accent:              #5ccc1f;
+  --accent-bright:       #7fe83c;
+  --accent-dim:          #3f9a12;
+  --accent-glow:         rgba(92, 204, 31, 0.10);
+  --accent-glow-strong:  rgba(127, 232, 60, 0.20);
+  --on-accent:           #fff;
+
+  /* Text */
+  --text-0:  #f1f1f1;
+  --text-1:  #bababa;
+  --text-2:  #9d9d9d;
+  --text-3:  #8b8b8b;
+
+  /* Status text */
+  --text-error:    #e26c5f;
+  --text-success:  var(--green-bright);
+  --text-warning:  #e6b820;
+
+  /* Semantic */
+  --red:           #c0392b;
+  --red-dim:       rgba(192, 57, 43, 0.12);
+  --green:         #28a6af;
+  --green-bright:  #2eccb1;
+  --green-dim:     rgba(40, 166, 175, 0.12);
+  --blue:          #2e86c1;
+  --blue-dim:      rgba(46, 134, 193, 0.10);
+  --amber:         #d4a017;
+  --amber-bright:  #e6b820;
+  --amber-dim:     rgba(200, 146, 10, 0.12);
+  --purple:        #a080d0;
+  --purple-dim:    rgba(160, 128, 208, 0.12);
+
+  /* Borders */
+  --border:      #222222;
+  --border-mid:  #646464;
+  --border-lit:  #6a6a6a;
+
+  /* Chrome */
+  --panel-grad-top:      rgba(92, 204, 31, 0.07);
+  --sidebar-bg:        rgba(8, 8, 8, 0.5);
+  --chrome-footer-bg:  rgba(0, 0, 0, 0.25);
+  --chrome-sunken-bg:  rgba(0, 0, 0, 0.15);
+
+  /* Console */
+  --console-bg:        var(--bg-0);
+  --console-cmd-bg:    var(--bg-2);
+  --console-text:      var(--text-1);
+  --console-text-dim:  var(--text-2);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
