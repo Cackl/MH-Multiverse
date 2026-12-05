@@ -2,6 +2,38 @@
 ---
 <br>
 
+# Version 1.9.0 Release
+
+## What's Changed
+
+### Config
+- A search box finds settings on every page and lets you edit them in the results. Ctrl+F jumps to it.
+- Pages with unsaved changes show an amber dot in the sidebar.
+- Save errors name the group of each field, so the two Port fields can be told apart.
+- Reset to Defaults greys out when nothing has changed, and skips the Infinity settings on 1.48.
+
+### Add Server
+- Pasting a website, SiteConfig URL or Server Link into Host / IP fills in the host and Use HTTPS. A Server Link also fills in an empty Name, and the client version if a matching one is linked.
+  - Server owners can share a Server Link for players to paste: `mhmultiverse://add-server?name=...&host=...&https=1&version=...`
+- Host / IP has a paste button, and password fields have a show password button.
+
+### Settings and appearance
+- The app no longer acts like a web page: no reload, print, find bar, Edge right-click menu, autofill, spellcheck or highlighting labels. Keyboard copy, cut and paste still work.
+- `Settings > Marvel Heroes Omega` launch options are grouped like Config, with descriptions in the ? next to each name.
+- Custom resolution is used when both Width and Height are filled in. It no longer has its own switch.
+- Switches no longer show On or Off text.
+- New Gamma theme, a stronger Phoenix accent, and the Server page uses the shared grid background. Slate was removed and falls back to the default theme.
+
+### Bug fixes
+- A saved password that can't be read asks you to enter it again in Edit Server, instead of showing a decryption error.
+- Backup names that point outside the server's Backups folder are refused.
+- With 1.52 and 1.53 both installed, the app tells them apart when the game runs as administrator.
+- Scrolling over a focused number field no longer changes its value.
+- Console suggestions no longer wrap, and Tab completes a command picked with the arrow keys. Copying the console gives one line per entry.
+
+<br>
+
+---
 # Version 1.8.1 Release
 
 ## What's Changed
