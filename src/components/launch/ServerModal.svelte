@@ -6,6 +6,7 @@
   import { tip } from '../../lib/tooltip'
   import Dropdown from '../Dropdown.svelte'
   import BackupPicker from './BackupPicker.svelte'
+  import { parsePastedHost } from '../../lib/pastedHost'
 
   export let server: Server | null = null
   export let initialTab: 'remote' | 'local' | null = null
@@ -25,6 +26,36 @@
   // A new profile starts on Local once there is a server to run it on, otherwise on Remote.
   let isLocal  = server?.is_local  ?? (initialTab ? initialTab === 'local' : !!$appConfig.server_exe)
   let useHttps = server?.use_https ?? false
+
+  // ── Pasting into Host: a URL or server link fills Host, Use HTTPS and an empty Name ──
+  let pasteError = ''
+  let versionNote = ''
+  function applyPastedHost(text: string): boolean {
+    const p = parsePastedHost(text)
+    if (!p) return false
+    host = p.host
+    if (p.https !== undefined) useHttps = p.https
+    if (p.name && !name.trim()) name = p.name
+    pasteError = versionNote = ''
+    if (p.version) {
+      const match = $appConfig.linked.find(l => l.version === p.version)
+      if (match) linkedId = match.id
+      else versionNote = `This server uses client ${p.version}, which isn't linked in Settings.`
+    }
+    return true
+  }
+  function onHostPaste(e: ClipboardEvent) {
+    if (applyPastedHost(e.clipboardData?.getData('text') ?? '')) e.preventDefault()
+  }
+  // The clipboard icon. Reads the clipboard only on click, then behaves like Ctrl+V into an empty field.
+  async function pasteHost() {
+    let text: string
+    try { text = await invoke<string>('read_clipboard_text') } catch (e) { pasteError = String(e); return }
+    if (applyPastedHost(text)) return
+    if (!text.trim()) { pasteError = 'The clipboard has no text.'; return }
+    host = text.trim()
+    pasteError = ''
+  }
   // A new profile plays on the version that is active while it's made. Empty follows the active version.
   let linkedId = server?.linked_id ?? $appConfig.active_linked_id
   let startServer = server?.start_server ?? true
@@ -617,11 +648,18 @@
               <button
                 class="info-btn"
                 type="button"
-                use:tip={'Hostname or IP address only - no http:// prefix or path suffix required. Include a port as hostname:port if not on standard 80/443.'}
+                use:tip={'Hostname or IP address. Include a port as hostname:port if not on standard 80/443. Pasting a website URL or server link fills in the host and Use HTTPS.'}
                 tabindex="-1"
               >?</button>
             </div>
-            <input id="modal-host" type="text" bind:value={host} placeholder="e.g. 192.168.xxx, mhphoenix.net, &lt;hostname&gt;:&lt;port&gt;">
+            <div class="icon-field">
+              <input id="modal-host" type="text" bind:value={host} on:paste={onHostPaste} placeholder="e.g. 192.168.xxx, mhphoenix.net, &lt;hostname&gt;:&lt;port&gt;">
+              <button type="button" class="field-icon" aria-label="Paste from clipboard" use:tip={'Paste from clipboard'} on:click={pasteHost}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
+            </div>
+            {#if pasteError}<div class="error" role="alert">{pasteError}</div>{/if}
+            {#if versionNote}<div class="hint-block" role="status">{versionNote}</div>{/if}
           </div>
           <label class="check-row">
             <input type="checkbox" bind:checked={useHttps}>
@@ -695,10 +733,10 @@
             Password
             {#if isEdit}<span class="hint">(leave blank to keep existing)</span>{/if}
           </label>
-          <div class="pw-wrap">
+          <div class="icon-field">
             <input id="modal-password" type={showPassword ? 'text' : 'password'} bind:value={password} placeholder={isEdit ? '............' : 'Required'}>
             {#if password}
-              <button type="button" class="pw-toggle" aria-pressed={showPassword} aria-label={showPassword ? 'Hide password' : 'Show password'}
+              <button type="button" class="field-icon" aria-pressed={showPassword} aria-label={showPassword ? 'Hide password' : 'Show password'}
                 use:tip={showPassword ? 'Hide password' : 'Show password'} on:click={() => (showPassword = !showPassword)}>
                 {#if showPassword}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>{/if}
               </button>
@@ -801,10 +839,10 @@
 
           <div class="form-group">
             <label class="field-label" for="modal-import-password">Password</label>
-            <div class="pw-wrap">
+            <div class="icon-field">
               <input id="modal-import-password" type={showImportPassword ? 'text' : 'password'} bind:value={importPassword} placeholder="Required">
               {#if importPassword}
-                <button type="button" class="pw-toggle" aria-pressed={showImportPassword} aria-label={showImportPassword ? 'Hide password' : 'Show password'}
+                <button type="button" class="field-icon" aria-pressed={showImportPassword} aria-label={showImportPassword ? 'Hide password' : 'Show password'}
                   use:tip={showImportPassword ? 'Hide password' : 'Show password'} on:click={() => (showImportPassword = !showImportPassword)}>
                   {#if showImportPassword}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>{/if}
                 </button>
@@ -955,16 +993,16 @@
     margin-bottom: 0;
   }
 
-  .pw-wrap { position: relative; }
-  .pw-wrap input { padding-right: 32px; }
-  .pw-toggle {
+  .icon-field { position: relative; }
+  .icon-field input { padding-right: 32px; }
+  .field-icon {
     position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
     display: flex; align-items: center; justify-content: center;
     background: none; border: none; color: var(--text-3); cursor: pointer;
   }
-  .pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--text-1); }
-  .pw-toggle:focus-visible { outline: 1px solid var(--accent-dim); }
-  .pw-toggle svg { width: 14px; height: 14px; }
+  .field-icon:hover, .field-icon[aria-pressed="true"] { color: var(--text-1); }
+  .field-icon:focus-visible { outline: 1px solid var(--accent-dim); }
+  .field-icon svg { width: 14px; height: 14px; }
 
   .hint {
     font-family: var(--font-body);

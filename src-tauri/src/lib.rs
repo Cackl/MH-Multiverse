@@ -66,6 +66,35 @@ fn request_close(app: &AppHandle) {
     });
 }
 
+/// The clipboard's text, read only when the user clicks the paste icon in Add Server's Host field.
+/// Capped at 2048 characters, more than any host or server link needs.
+#[tauri::command]
+fn read_clipboard_text() -> Result<String, String> {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    const CF_UNICODETEXT: u32 = 13;
+    const MAX_CHARS: usize = 2048;
+    unsafe {
+        OpenClipboard(None).map_err(|_| "The clipboard is in use by another app. Try again.".to_string())?;
+        let text = (|| {
+            let Ok(handle) = GetClipboardData(CF_UNICODETEXT) else { return String::new() };
+            let mem = HGLOBAL(handle.0);
+            let ptr = GlobalLock(mem) as *const u16;
+            if ptr.is_null() {
+                return String::new();
+            }
+            let units = std::slice::from_raw_parts(ptr, (GlobalSize(mem) / 2).min(MAX_CHARS));
+            let end = units.iter().position(|&c| c == 0).unwrap_or(units.len());
+            let text = String::from_utf16_lossy(&units[..end]);
+            let _ = GlobalUnlock(mem);
+            text
+        })();
+        let _ = CloseClipboard();
+        Ok(text)
+    }
+}
+
 /// The window received close request `id`.
 #[tauri::command]
 fn close_ack(id: u64) {
@@ -137,6 +166,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             close_ack,
+            read_clipboard_text,
             exit_app,
             config::get_config,
             config::take_config_notice,
