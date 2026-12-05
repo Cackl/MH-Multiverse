@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, type Field } from '../../src/lib/configMeta'
+import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldPlace, fieldsFor, otherSettings, searchConfig, type Field, type SubSection } from '../../src/lib/configMeta'
 
 describe('fieldsFor', () => {
   const progression = CONFIG_SCHEMA.find(p => p.id === 'gameplay')!.subsections!.flatMap(s => s.fields)
@@ -111,5 +111,56 @@ describe('fieldError', () => {
       'MTXStore.GiftingOmegaLevelRequired', 'MTXStore.GiftingInfinityLevelRequired',
     ]
     for (const id of ints) expect(get(id)?.int, id).toBe(true)
+  })
+})
+
+describe('searchConfig', () => {
+  const titles = (q: string, inf = true, other: SubSection[] = []) => searchConfig(q, inf, other).map(g => g.title)
+
+  it('finds both Port fields, grouped by page and group', () => {
+    const groups = searchConfig('port', true, [])
+    expect(groups.map(g => g.title)).toEqual(expect.arrayContaining(['Network › Game server', 'Network › Web frontend']))
+    expect(groups.find(g => g.title === 'Network › Web frontend')!.fields.map(f => f.key)).toContain('Port')
+  })
+
+  it('matches the INI key, description and group title, needing every word', () => {
+    expect(searchConfig('EnableDashboard', true, [])[0].fields.map(f => f.key)).toEqual(['EnableDashboard'])
+    expect(titles('listens on all network interfaces')).toEqual(['Network › Game server'])
+    expect(searchConfig('web frontend', true, []).find(g => g.title === 'Network › Web frontend')!.fields.length)
+      .toBe(CONFIG_SCHEMA[0].subsections!.find(s => s.title === 'Web frontend')!.fields.length)
+    expect(titles('port zzz')).toEqual([])
+  })
+
+  it('includes All settings and drops fields the version hides', () => {
+    const other = [{ title: 'GameOptions', fields: [{ key: 'OrbisTrophiesEnabled', section: 'GameOptions', type: 'bool', label: 'OrbisTrophiesEnabled', description: '' } as Field] }]
+    expect(titles('orbis', true, other)).toEqual(['All settings › GameOptions'])
+    expect(titles('InfinitySystemEnabled', true)).toHaveLength(1)
+    expect(titles('InfinitySystemEnabled', false)).toEqual([])
+  })
+
+  it('gives nothing for a blank query', () => {
+    expect(searchConfig('   ', true, [])).toEqual([])
+  })
+})
+
+describe('editedPages', () => {
+  it('names the page each change is on, All settings for keys no page shows', () => {
+    expect([...editedPages({ Frontend: { Port: '1' }, WebFrontend: { Port: '2' }, GameOptions: { OrbisTrophiesEnabled: 'false' } })].sort())
+      .toEqual(['all', 'network'])
+    expect(editedPages({}).size).toBe(0)
+  })
+})
+
+describe('fieldPlace', () => {
+  it('names label and group, so the two Port fields differ', () => {
+    const port = (section: string) => ({ key: 'Port', section, type: 'number', label: 'Port', description: '' } as Field)
+    expect(fieldPlace(port('Frontend'))).toBe('Port (Game server)')
+    expect(fieldPlace(port('WebFrontend'))).toBe('Port (Web frontend)')
+    expect(fieldPlace(port('Zeta'))).toBe('Port (Zeta)')
+  })
+
+  it('relies on group titles being unique across pages', () => {
+    const titles = CONFIG_SCHEMA.flatMap(p => (p.subsections ?? []).map(s => s.title))
+    expect(new Set(titles).size).toBe(titles.length)
   })
 })

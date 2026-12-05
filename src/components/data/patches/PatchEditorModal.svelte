@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { tip } from '../../../lib/tooltip'
   import { askConfirm, setUnsaved } from '../../../lib/store'
   import type { PatchEntry } from '../../../lib/patchesMeta'
   import type { PrototypeMatch } from '../../../lib/prototypes'
@@ -236,7 +237,7 @@
           <path d="m2 12 10 5 10-5"/>
         </svg>
         <span class="modal-display-name" id="pe-title">{title}</span>
-        {#if fileName}<span class="pe-sub" title={fileName}>{fileName}</span>{/if}
+        {#if fileName}<span class="pe-sub" use:tip={fileName}>{fileName}</span>{/if}
       </div>
       <div class="pe-head-acts">
         {#if started}
@@ -311,7 +312,6 @@
                   aria-checked={draft.Enabled}
                   on:click={() => draft.Enabled = !draft.Enabled}
                 ></button>
-                <span class="tgl-l">{draft.Enabled ? 'On' : 'Off'}</span>
               </span>
             </div>
             <div class="fld w">
@@ -538,7 +538,6 @@
   }
   .fh { font-size: 12px; color: var(--text-3); line-height: 1.45; }
   .tgl { display: inline-flex; align-items: center; gap: 9px; height: 30px; }
-  .tgl-l { font-size: 12px; color: var(--text-2); }
 
   .field-input {
     height: 30px;

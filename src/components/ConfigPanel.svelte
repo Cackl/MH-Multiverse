@@ -8,8 +8,9 @@
   import { openPath } from '@tauri-apps/plugin-opener'
   import { invoke } from '@tauri-apps/api/core'
   import { activeCaps, appConfig, setUnsaved, setConsolePresets, serverRunning, setShutdownConfig, setApacheAutoStart, logFilterThreshold, type ShutdownConfig } from '../lib/store'
-  import { FALLBACK_COMMANDS } from '../lib/serverCommands'
-  import { CONFIG_SCHEMA, changedValues, fieldError, fieldsFor, otherSettings, type Field, type NavSection } from '../lib/configMeta'
+  import { FALLBACK_COMMANDS, type Cmd } from '../lib/serverCommands'
+  import { acUpdate, acComplete, acKey, type Ac } from '../lib/cmdAutocomplete'
+  import { CONFIG_SCHEMA, changedValues, editedPages, fieldError, fieldPlace, fieldsFor, otherSettings, searchConfig, type Field, type NavSection } from '../lib/configMeta'
   import { tip } from '../lib/tooltip'
   import PanelSidebar from './PanelSidebar.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -47,21 +48,36 @@
   let saveError = ''
   let saveSuccess = false
   let presets: string[] = []
+  let query = ''
+  let searchInput: HTMLInputElement
+
+  // The panel only exists while the Config tab is open, so Ctrl+F here never takes over another tab
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && searchInput) {
+      e.preventDefault()
+      searchInput.focus()
+      searchInput.select()
+    }
+  }
 
   $: canLoad = !!$appConfig.server_exe
   $: activeSchema = activeSection === 'all'
     ? { id: 'all', label: 'All settings', subsections: otherSettings(values, defaults, descriptions) } as NavSection
     : CONFIG_SCHEMA.find(s => s.id === activeSection)!
-  $: allFields = activeSchema.fields
-    ?? activeSchema.subsections?.flatMap(s => s.fields)
-    ?? []
-  $: sections = activeSchema.subsections
+  // Only the fields shown for this version, so Reset doesn't write hidden Infinity keys on 1.48
+  $: pageFields = fieldsFor(activeSchema.fields ?? activeSchema.subsections?.flatMap(s => s.fields) ?? [], $activeCaps.infinity)
+  // A query shows matching settings from every page in place of the page, editable the same way
+  $: searching = loaded && query.trim() !== ''
+  $: sections = searching
+    ? searchConfig(query, $activeCaps.infinity, otherSettings(values, defaults, descriptions))
+    : activeSchema.subsections
     ? activeSchema.subsections.map(s => ({ title: s.title, fields: fieldsFor(s.fields, $activeCaps.infinity) }))
     : [{ title: activeSchema.label, fields: fieldsFor(activeSchema.fields ?? [], $activeCaps.infinity) }]
   // Every page counts, so switching section keeps the guard and Save keeps the other pages' edits.
   $: changes = changedValues(values, savedValues)
   $: dirty = loaded && Object.keys(changes).length > 0
-  $: pageDirty = allFields.some(f => changes[f.section]?.[f.key] !== undefined)
+  $: edited = editedPages(changes)
+  $: pageDirty = pageFields.some(f => changes[f.section]?.[f.key] !== undefined)
   // Only edits are checked, so an odd value already in Config.ini doesn't block saving. Going back to the default is always allowed.
   $: editError = (field: Field): string | null => {
     const v = changes[field.section]?.[field.key]
@@ -94,7 +110,7 @@
   async function save() {
     saveError = ''
     saveSuccess = false
-    const bad = [...new Set(schemaFields.filter(f => editError(f)).map(f => f.label))]
+    const bad = schemaFields.filter(f => editError(f)).map(fieldPlace)
     if (bad.length) {
       saveError = `Fix these fields first: ${bad.join(', ')}`
       return
@@ -112,7 +128,7 @@
   // Reset and Revert only edit this page's fields on screen. Save writes every page's edits.
   function fillPage(src: IniData) {
     saveError = ''
-    for (const field of allFields) setValue(field, src[field.section]?.[field.key] ?? '')
+    for (const field of pageFields) setValue(field, src[field.section]?.[field.key] ?? '')
   }
 
   // Reactive so the fields re-render when values change from code (Reset, Revert, Save)
@@ -130,6 +146,7 @@
     (values[field.section]?.[field.key] ?? '') !== (savedValues[field.section]?.[field.key] ?? '')
 
   $: defaultOf = (field: Field): string => defaults[field.section]?.[field.key] ?? ''
+  $: pageDefault = pageFields.every(f => getValue(f) === defaultOf(f))
 
   const isOn = (v: string) => v.toLowerCase() === 'true'
 
@@ -169,106 +186,29 @@
 
   // -- Preset autocomplete --
 
-  interface Cmd { f: string; a: string; d: string; invokerType?: string }
-  const presetCommands: Cmd[] = FALLBACK_COMMANDS.map(c => ({ ...c, invokerType: 'Any' }))
+  const presetCommands: Cmd[] = FALLBACK_COMMANDS
 
   let presetInput = ''
   let presetInputEl: HTMLInputElement | null = null
-  let pacVisible = false
-  let pacSuggs: Cmd[] = []
-  let pacResolved: Cmd | null = null
-  let pacSel = -1
+  let pac: Ac = acUpdate(presetCommands, '')
   let pacFocused = false
   let pacPanelEl: HTMLElement | null = null
 
-  $: if (pacSel >= 0 && pacPanelEl) {
-    const selected = pacPanelEl.querySelector<HTMLElement>('.pac-sugg.sel')
-    selected?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function pacLcp(strs: string[]): string {
-    if (!strs.length) return ''
-    let p = strs[0]
-    for (let i = 1; i < strs.length; i++) {
-      while (!strs[i].startsWith(p)) p = p.slice(0, -1)
-      if (!p) return ''
-    }
-    return p
-  }
-
-  function pacGetSuggs(v: string): Cmd[] {
-    if (!v || v === '!') return []
-    const lo = v.toLowerCase()
-    return presetCommands.filter(c => c.f.startsWith(lo))
-  }
-
-  function pacFindResolved(v: string): Cmd | null {
-    const lo = v.toLowerCase()
-    return presetCommands.find(c => lo === c.f || lo.startsWith(c.f + ' ')) ?? null
-  }
-
-  function pacUpdate(v: string) {
-    if (!v || v === '!') {
-      pacVisible = false; pacSuggs = []; pacResolved = null; pacSel = -1
-      return
-    }
-    const r = pacFindResolved(v)
-    if (r) {
-      pacResolved = r; pacSuggs = []; pacSel = -1; pacVisible = true
-    } else {
-      pacResolved = null; pacSel = -1; pacSuggs = pacGetSuggs(v); pacVisible = pacSuggs.length > 0
-    }
-  }
-
-  function pacCompleteToCmd(c: Cmd) {
-    presetInput = c.f + (c.a ? ' ' : '')
-    pacSel = -1
-    pacUpdate(presetInput)
-  }
-
-  function pacDoTab() {
-    if (pacResolved) return
-    if (!pacSuggs.length) return
-    const prefix = pacLcp(pacSuggs.map(c => c.f))
-    if (prefix.length > presetInput.length) {
-      if (pacSuggs.length === 1) {
-        pacCompleteToCmd(pacSuggs[0])
-      } else {
-        presetInput = prefix
-        pacSel = -1
-        pacUpdate(prefix)
-      }
-      return
-    }
-    if (pacSel === -1) {
-      pacSel = 0
-    } else {
-      pacCompleteToCmd(pacSuggs[pacSel])
-    }
+  // After the DOM update, so the new selection is the one scrolled to. The first item scrolls
+  // to the top so the header shows again.
+  async function setPac(next: Ac) {
+    pac = next
+    presetInput = next.text
+    await tick()
+    if (!pacPanelEl) return
+    if (pac.sel <= 0) pacPanelEl.scrollTop = 0
+    else pacPanelEl.querySelector('.pac-sugg.sel')?.scrollIntoView({ block: 'nearest' })
   }
 
   function onPresetInputKeydown(e: KeyboardEvent) {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      pacDoTab()
-      return
-    }
-    if (e.key === 'Escape') {
-      pacVisible = false; pacSel = -1; pacResolved = null
-      return
-    }
-    if (e.key === 'Enter') {
-      if (pacSel >= 0 && !pacResolved) {
-        e.preventDefault()
-        pacCompleteToCmd(pacSuggs[pacSel])
-        return
-      }
-      addPreset()
-      return
-    }
-    if (pacResolved || !pacVisible) return
-    if (e.key === 'ArrowDown') { e.preventDefault(); pacSel = Math.min(pacSel + 1, pacSuggs.length - 1) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); pacSel = Math.max(pacSel - 1, -1) }
+    const next = acKey(presetCommands, pac, e.key)
+    if (next) { e.preventDefault(); setPac(next) }
+    else if (e.key === 'Enter') addPreset()
   }
 
   function addPreset() {
@@ -276,7 +216,7 @@
     if (!v) return
     presets = [...presets, v]
     presetInput = ''
-    pacVisible = false; pacSuggs = []; pacResolved = null; pacSel = -1
+    pac = acUpdate(presetCommands, '')
     syncPresets()
   }
 
@@ -361,6 +301,8 @@
   })
 </script>
 
+<svelte:window on:keydown={onKey} />
+
 <div class="config-panel">
   <div class="panel-bg"></div>
   <div class="grid-overlay"></div>
@@ -393,15 +335,28 @@
         </svg>
       </button>
     </svelte:fragment>
+    {#if loaded}
+      <div class="config-search">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" class="search-input" placeholder="Search settings..." aria-label="Search settings" bind:this={searchInput}
+            bind:value={query} on:keydown={(e) => e.key === 'Escape' && (query = '')}>
+        </div>
+      </div>
+    {/if}
     <div class="config-nav-list">
       {#each CONFIG_SCHEMA as section}
         {#if section.id === 'all'}<div class="nav-divider"></div>{/if}
         <button
           class="side-item"
-          class:active={activeSection === section.id}
-          on:click={() => activeSection = lastSection = section.id}
+          class:active={!searching && activeSection === section.id}
+          on:click={() => { query = ''; activeSection = lastSection = section.id }}
         >
           <span class="side-name">{section.label}</span>
+          {#if edited.has(section.id)}<span class="edit-dot" aria-label="Unsaved changes" use:tip={'Unsaved changes'}></span>{/if}
         </button>
       {/each}
     </div>
@@ -420,7 +375,7 @@
         </div>
         <div class="notice-text">Set the server executable path in App settings to load configuration.</div>
       </div>
-    {:else if activeSection === 'multiverse'}
+    {:else if activeSection === 'multiverse' && !searching}
       <div class="config-content">
         <header class="page-head">
           <h3 class="page-title">Multiverse</h3>
@@ -447,7 +402,6 @@
                 on:click={async () => multiverseError = await setApacheAutoStart(!$appConfig.apache_auto_start)}
                 on:keydown={async (e) => { if (e.key === 'Enter') multiverseError = await setApacheAutoStart(!$appConfig.apache_auto_start) }}
               ></div>
-              <span class="cfg-onoff">{$appConfig.apache_auto_start ? 'On' : 'Off'}</span>
             </div>
           </div>
 
@@ -506,7 +460,6 @@
                 on:click={async () => multiverseError = await setShutdownConfig({ ...$appConfig.shutdown, ask_before_close: !$appConfig.shutdown.ask_before_close })}
                 on:keydown={async (e) => { if (e.key === 'Enter') multiverseError = await setShutdownConfig({ ...$appConfig.shutdown, ask_before_close: !$appConfig.shutdown.ask_before_close }) }}
               ></div>
-              <span class="cfg-onoff">{$appConfig.shutdown.ask_before_close ? 'On' : 'Off'}</span>
             </div>
           </div>
 
@@ -519,31 +472,31 @@
             <div class="cfg-control">
           <div class="preset-box">
           <div class="preset-add-wrap">
-            {#if pacVisible && pacFocused}
+            {#if pac.visible && pacFocused}
               <div class="pac-panel" bind:this={pacPanelEl}>
                 <div class="pac-header">
                   <span class="pac-hint">TAB to complete &nbsp;|&nbsp; ↑↓ navigate &nbsp;|&nbsp; ESC dismiss</span>
-                  {#if !pacResolved}
-                    <span class="pac-count">{pacSuggs.length} match{pacSuggs.length !== 1 ? 'es' : ''}</span>
+                  {#if !pac.resolved}
+                    <span class="pac-count">{pac.suggs.length} match{pac.suggs.length !== 1 ? 'es' : ''}</span>
                   {/if}
                 </div>
-                {#if pacResolved}
+                {#if pac.resolved}
                   <div class="pac-resolved">
                     <div class="pac-resolved-cmd">
-                      <span class="pac-resolved-base">{pacResolved.f}</span>
-                      {#if pacResolved.a}<span class="pac-resolved-args"> {pacResolved.a}</span>{/if}
+                      <span class="pac-resolved-base">{pac.resolved.f}</span>
+                      {#if pac.resolved.a}<span class="pac-resolved-args"> {pac.resolved.a}</span>{/if}
                     </div>
-                    <div class="pac-resolved-desc">{pacResolved.d}</div>
+                    <div class="pac-resolved-desc">{pac.resolved.d}</div>
                   </div>
                 {:else}
-                  {#each pacSuggs as c, i (c.f)}
+                  {#each pac.suggs as c, i (c.f)}
                     <div
                       class="pac-sugg"
-                      class:sel={i === pacSel}
-                      on:mousedown|preventDefault={() => pacCompleteToCmd(c)}
+                      class:sel={i === pac.sel}
+                      on:mousedown|preventDefault={() => setPac(acComplete(presetCommands, c))}
                       role="option"
                       tabindex="-1"
-                      aria-selected={i === pacSel}
+                      aria-selected={i === pac.sel}
                     >
                       <div class="pac-sugg-top">
                         <span class="pac-sugg-cmd">
@@ -565,10 +518,10 @@
                 bind:value={presetInput}
                 bind:this={presetInputEl}
                 placeholder="Type a command..."
-                on:input={() => pacUpdate(presetInput)}
+                on:input={() => (pac = acUpdate(presetCommands, presetInput))}
                 on:keydown={onPresetInputKeydown}
-                on:focus={() => { pacFocused = true; if (presetInput) pacUpdate(presetInput) }}
-                on:blur={() => setTimeout(() => { pacFocused = false; pacVisible = false }, 150)}
+                on:focus={() => { pacFocused = true; if (presetInput) pac = acUpdate(presetCommands, presetInput) }}
+                on:blur={() => setTimeout(() => { pacFocused = false; pac = { ...pac, visible: false } }, 150)}
               >
               <button class="btn btn-sm btn-accent" on:click={addPreset}>Add</button>
             </div>
@@ -639,7 +592,6 @@
                 on:click={() => logFilterThreshold.update(v => !v)}
                 on:keydown={(e) => e.key === 'Enter' && logFilterThreshold.update(v => !v)}
               ></div>
-              <span class="cfg-onoff">{$logFilterThreshold ? 'On' : 'Off'}</span>
             </div>
           </div>
           </div>
@@ -664,13 +616,17 @@
         {/if}
 
         <header class="page-head">
-          <h3 class="page-title">{activeSchema.label}</h3>
+          <h3 class="page-title">{searching ? 'Search results' : activeSchema.label}</h3>
         </header>
 
         <div class="config-body">
           <div class="content-col hang">
+          {#if searching && !sections.length}
+            <div class="no-results">No settings match</div>
+          {/if}
           {#each sections as section}
-            {#if activeSchema.subsections}
+            {@const raw = searching ? section.title.startsWith('All settings ›') : activeSection === 'all'}
+            {#if searching || activeSchema.subsections}
               <div class="subsection-title">{section.title}</div>
             {/if}
 
@@ -679,7 +635,7 @@
               {@const def = defaultOf(field)}
               {@const err = editError(field)}
               <div class="cfg-row">
-                <span class="cfg-name" class:raw={activeSection === 'all'}>
+                <span class="cfg-name" class:raw>
                   {field.label}
                   {#if field.description}<button class="info-btn" aria-label="About {field.label}" use:tip={field.description}>?</button>{/if}
                 </span>
@@ -704,14 +660,13 @@
                       on:click={() => setValue(field, isOn(value) ? 'false' : 'true')}
                       on:keydown={(e) => e.key === 'Enter' && setValue(field, isOn(value) ? 'false' : 'true')}
                     ></div>
-                    <span class="cfg-onoff">{isOn(value) ? 'On' : 'Off'}</span>
                   {:else if field.type === 'select'}
                     <Dropdown label={field.label} {value} --dd-min-width="160px" onChange={v => setValue(field, v)}
                       options={[...(field.options?.some(o => o.value === value) ? [] : [{ value, label: value }]), ...(field.options ?? [])]} />
                   {:else if field.type === 'number'}
                     <input type="number" class="config-input num" aria-label={field.label} min={field.min} max={field.max} step="any" value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
                   {:else}
-                    <input type="text" class="config-input" class:raw={activeSection === 'all'} aria-label={field.label} value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
+                    <input type="text" class="config-input" class:raw aria-label={field.label} value={value} on:change={(e) => setValue(field, e.currentTarget.value)}>
                   {/if}
                 </div>
 
@@ -741,7 +696,7 @@
       <!-- Footer -->
       <div class="panel-footer">
         {#if dirty}
-          <span class="dirty-badge">Unsaved changes</span>
+          <span class="dirty-badge">Unsaved changes on {edited.size} {edited.size === 1 ? 'page' : 'pages'}</span>
         {/if}
         {#if saveError}
           <span class="feedback-error">{saveError}</span>
@@ -749,8 +704,8 @@
         {#if saveSuccess}
           <span class="feedback-ok">Saved</span>
         {/if}
-        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded}>Reset to Defaults</button>
-        <button class="btn btn-sm btn-outline" on:click={() => fillPage(savedValues)} disabled={!pageDirty}>Revert</button>
+        <button class="btn btn-sm btn-outline" style="margin-left:auto;" on:click={() => fillPage(defaults)} disabled={!loaded || searching || pageDefault}>Reset to Defaults</button>
+        <button class="btn btn-sm btn-outline" on:click={() => fillPage(savedValues)} disabled={!pageDirty || searching}>Revert</button>
         <button class="btn btn-sm btn-accent" class:btn-pulse={dirty} on:click={save} disabled={!dirty}>Save</button>
       </div>
 
@@ -780,6 +735,25 @@
 
   .config-nav-list {
     padding: 6px;
+  }
+
+  .config-search {
+    padding: 8px 6px 0;
+    display: flex;
+  }
+
+  .no-results {
+    color: var(--text-3);
+    font-size: 12px;
+    padding: 12px 0;
+  }
+
+  .edit-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber-bright);
+    flex-shrink: 0;
   }
 
   .nav-divider {
@@ -852,7 +826,7 @@
     font-family: var(--font-head);
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-0);
+    color: var(--text-1);
     overflow-wrap: anywhere;
   }
   .cfg-name.raw { font-family: var(--font-mono); font-weight: 400; }
@@ -877,7 +851,6 @@
     min-width: 0;
   }
   .cfg-error { grid-column: 2; justify-self: end; font-size: var(--fs-min); color: var(--text-error); }
-  .cfg-onoff { order: -1; font-size: 12px; color: var(--text-1); }
 
   /* -- Notices -- */
   .config-notice {
@@ -1094,8 +1067,8 @@
   .pac-sugg:hover { background: var(--accent-glow); }
   .pac-sugg.sel { background: var(--accent-glow); border-left-color: var(--accent-dim); }
 
-  .pac-sugg-top { display: flex; align-items: baseline; gap: 6px; }
-  .pac-sugg-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+  .pac-sugg-top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .pac-sugg-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-1); white-space: nowrap; }
   .pac-typed { color: var(--accent-bright); }
   .pac-sugg-args { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
   .pac-sugg-desc { font-size: 11px; color: var(--text-3); margin-top: 3px; line-height: 1.4; }

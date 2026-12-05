@@ -226,7 +226,6 @@
                       on:click={() => !locked && setValue(row, value !== 0 ? 0 : 1)}
                       on:keydown={(e) => !locked && e.key === 'Enter' && setValue(row, value !== 0 ? 0 : 1)}
                     ></div>
-                    <span class="rate-onoff">{value !== 0 ? 'On' : 'Off'}</span>
                   {:else}
                     <span class="range-track" style="--mark:{pct(row, state.below)}">
                       <input
@@ -393,7 +392,6 @@
   }
   .rate-row.locked .rate-name,
   .rate-row.locked .rate-control { opacity: var(--dimmed-opacity); }
-  .rate-onoff { order: -1; font-size: 12px; color: var(--text-1); }
 
   .rate-box {
     display: inline-flex;

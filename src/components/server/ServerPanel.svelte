@@ -28,7 +28,8 @@
     serverStopping,
     stopServerNow,
   } from '../../lib/store'
-  import { FALLBACK_COMMANDS, maskSecrets } from '../../lib/serverCommands'
+  import { FALLBACK_COMMANDS, maskSecrets, type Cmd } from '../../lib/serverCommands'
+  import { acUpdate, acComplete, acKey, type Ac } from '../../lib/cmdAutocomplete'
   import PlayersBlade from './PlayersBlade.svelte'
 
   const DASHBOARD_PORT_DEFAULT = 8080
@@ -40,6 +41,18 @@
   let stoppingApache = false
   let scrollLocked = false
   let logEl: HTMLDivElement
+
+  // Log lines are flex rows, which Chromium copies as one line per span. Rebuild them as "time LEVEL msg".
+  function copyLog(e: ClipboardEvent) {
+    const sel = getSelection()
+    if (!sel?.rangeCount) return
+    const frag = sel.getRangeAt(0).cloneContents()
+    const lines = frag.querySelectorAll('.log-line')
+    const rows: ParentNode[] = lines.length ? [...lines] : [frag]
+    if (!rows.some(r => r.children.length > 1)) return
+    e.clipboardData?.setData('text/plain', rows.map(r => [...r.children].map(c => c.textContent).join(' ')).join('\n'))
+    e.preventDefault()
+  }
   let dashboardPort = DASHBOARD_PORT_DEFAULT
   let dashboardPath = '/Dashboard/'
 
@@ -120,7 +133,7 @@
       await invoke('send_command', { cmd })
       appendLog({ time: '', level: 'info', msg: `> ${maskSecrets(cmd)}` })
       command = ''
-      acVisible = false; acResolved = null; acSuggs = []; acSel = -1
+      ac = acUpdate(commands, '')
     } catch (e) {
       setServerError(String(e))
     }
@@ -128,106 +141,27 @@
 
   // -- Command autocomplete --
 
-  interface Cmd { f: string; a: string; d: string; invokerType?: string }
-
   // TODO: replace FALLBACK_COMMANDS with a fetch of /Commands once MHServerEmu exposes that endpoint.
-  let commands: Cmd[] = FALLBACK_COMMANDS.map(c => ({ ...c, invokerType: 'Any' }))
-
-  let acSel = -1
-  let acSuggs: Cmd[] = []
-  let acResolved: Cmd | null = null
-  let acVisible = false
+  const commands: Cmd[] = FALLBACK_COMMANDS
+  let ac: Ac = acUpdate(commands, '')
   let cmdFocused = false
   let acPanelEl: HTMLElement | null = null
 
-  $: if (acSel >= 0 && acPanelEl) {
-    const selected = acPanelEl.querySelector('.ac-sugg.sel') as HTMLElement | null
-    selected?.scrollIntoView({ block: 'nearest' })
-  }
-
-  function acLcp(strs: string[]): string {
-    if (!strs.length) return ''
-    let p = strs[0]
-    for (let i = 1; i < strs.length; i++) {
-      while (!strs[i].startsWith(p)) p = p.slice(0, -1)
-      if (!p) return ''
-    }
-    return p
-  }
-
-  function acGetSuggs(v: string): Cmd[] {
-    if (!v || v === '!') return []
-    const lo = v.toLowerCase()
-    return commands.filter(c => c.f.startsWith(lo))
-  }
-
-  function acFindResolved(v: string): Cmd | null {
-    const lo = v.toLowerCase()
-    return commands.find(c => lo === c.f || lo.startsWith(c.f + ' ')) ?? null
-  }
-
-  function acUpdate(v: string) {
-    if (!v || v === '!') {
-      acVisible = false; acSuggs = []; acResolved = null; acSel = -1
-      return
-    }
-    const r = acFindResolved(v)
-    if (r) {
-      acResolved = r; acSuggs = []; acSel = -1; acVisible = true
-    } else {
-      acResolved = null; acSel = -1; acSuggs = acGetSuggs(v); acVisible = acSuggs.length > 0
-    }
-  }
-
-  function acCompleteToCmd(c: Cmd) {
-    command = c.f + (c.a ? ' ' : '')
-    acSel = -1
-    acUpdate(command)
-  }
-
-  function acDoTab() {
-    if (acResolved) return
-    if (!acSuggs.length) return
-    const prefix = acLcp(acSuggs.map(c => c.f))
-    if (prefix.length > command.length) {
-      if (acSuggs.length === 1) {
-        acCompleteToCmd(acSuggs[0])
-      } else {
-        command = prefix
-        acSel = -1
-        acUpdate(prefix)
-      }
-      return
-    }
-    if (acSel === -1) {
-      acSel = 0
-    } else {
-      acCompleteToCmd(acSuggs[acSel])
-    }
+  // After the DOM update, so the new selection is the one scrolled to. The first item scrolls
+  // to the top so the header shows again.
+  async function setAc(next: Ac) {
+    ac = next
+    command = next.text
+    await tick()
+    if (!acPanelEl) return
+    if (ac.sel <= 0) acPanelEl.scrollTop = 0
+    else acPanelEl.querySelector('.ac-sugg.sel')?.scrollIntoView({ block: 'nearest' })
   }
 
   function onCmdKeydown(e: KeyboardEvent) {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      acDoTab()
-      return
-    }
-    if (e.key === 'Escape') {
-      acVisible = false; acSel = -1; acResolved = null
-      return
-    }
-    if (e.key === 'Enter') {
-      if (acSel >= 0 && !acResolved) {
-        e.preventDefault()
-        acCompleteToCmd(acSuggs[acSel])
-        return
-      }
-      sendCommand()
-      return
-    }
-    if (acResolved || !acVisible) return
-    if (e.key === 'ArrowDown') { e.preventDefault(); acSel = Math.min(acSel + 1, acSuggs.length - 1) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); acSel = Math.max(acSel - 1, -1) }
+    const next = acKey(commands, ac, e.key)
+    if (next) { e.preventDefault(); setAc(next) }
+    else if (e.key === 'Enter') sendCommand()
   }
 
   async function openDashboard() {
@@ -235,8 +169,7 @@
   }
 
   function applyPreset(cmd: string) {
-    command = cmd
-    acUpdate(cmd)
+    setAc(acUpdate(commands, cmd))
   }
 
   // -- Email suggestions --
@@ -247,8 +180,8 @@
   }
 
   $: emailSuggs = (() => {
-    if (!acResolved || !acResolved.a.startsWith('[email]')) return []
-    const afterBase = command.slice(acResolved.f.length + 1)
+    if (!ac.resolved || !ac.resolved.a.startsWith('[email]')) return []
+    const afterBase = command.slice(ac.resolved.f.length + 1)
     if (afterBase.includes(' ')) return []
     const typed = afterBase.toLowerCase()
     return $appConfig.servers
@@ -258,8 +191,7 @@
   })()
 
   function applyEmailSugg(email: string) {
-    command = acResolved!.f + ' ' + email + ' '
-    acUpdate(command)
+    setAc(acUpdate(commands, ac.resolved!.f + ' ' + email + ' '))
   }
 </script>
 
@@ -268,7 +200,7 @@
   <!-- Header bar with grid background -->
   <div class="server-header">
     <div class="panel-bg"></div>
-    <div class="header-grid-overlay"></div>
+    <div class="grid-overlay"></div>
     <div class="header-content">
       <div class="header-row-1">
         <div class="section-title">Local Server</div>
@@ -310,7 +242,7 @@
             </button>
           {/if}
 
-          <button class="btn btn-sm btn-outline" on:click={openDashboard} disabled={!$serverRunning}>
+          <button class="btn btn-sm btn-outline" use:tip={`http://localhost:${dashboardPort}${dashboardPath}`} on:click={openDashboard} disabled={!$serverRunning}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:10px;height:10px;">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
               <polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/>
@@ -346,7 +278,7 @@
   </div>
 
   <div class="console-area">
-    <div class="log-view" bind:this={logEl}>
+    <div class="log-view" bind:this={logEl} on:copy={copyLog}>
       {#each filtered as line (line.id)}
         <div class="log-line">
           {#if line.time}
@@ -369,21 +301,21 @@
     <!-- Command bar -->
     <div class="cmd-bar">
 
-      {#if acVisible && cmdFocused}
+      {#if ac.visible && cmdFocused}
         <div class="ac-panel" bind:this={acPanelEl}>
           <div class="ac-header">
             <span class="ac-hint">TAB to complete  |  Up/Down navigate  |  ESC dismiss</span>
-            {#if !acResolved}
-              <span class="ac-count">{acSuggs.length} match{acSuggs.length !== 1 ? 'es' : ''}</span>
+            {#if !ac.resolved}
+              <span class="ac-count">{ac.suggs.length} match{ac.suggs.length !== 1 ? 'es' : ''}</span>
             {/if}
           </div>
-          {#if acResolved}
+          {#if ac.resolved}
             <div class="ac-resolved">
               <div class="ac-resolved-cmd">
-                <span class="ac-resolved-base">{acResolved.f}</span>
-                {#if acResolved.a}<span class="ac-resolved-args"> {acResolved.a}</span>{/if}
+                <span class="ac-resolved-base">{ac.resolved.f}</span>
+                {#if ac.resolved.a}<span class="ac-resolved-args"> {ac.resolved.a}</span>{/if}
               </div>
-              <div class="ac-resolved-desc">{acResolved.d}</div>
+              <div class="ac-resolved-desc">{ac.resolved.d}</div>
               {#if emailSuggs.length}
                 <div class="ac-email-row">
                   {#each emailSuggs as email}
@@ -396,14 +328,14 @@
               {/if}
             </div>
           {:else}
-            {#each acSuggs as c, i (c.f)}
+            {#each ac.suggs as c, i (c.f)}
               <div
                 class="ac-sugg"
-                class:sel={i === acSel}
-                on:mousedown|preventDefault={() => acCompleteToCmd(c)}
+                class:sel={i === ac.sel}
+                on:mousedown|preventDefault={() => setAc(acComplete(commands, c))}
                 role="option"
                 tabindex="-1"
-                aria-selected={i === acSel}
+                aria-selected={i === ac.sel}
               >
                 <div class="ac-sugg-top">
                   <span class="ac-sugg-cmd">
@@ -426,10 +358,10 @@
           bind:value={command}
           placeholder={$serverRunning ? 'Type a command...' : 'Start the server to send commands'}
           disabled={!$serverRunning}
-          on:input={() => acUpdate(command)}
+          on:input={() => (ac = acUpdate(commands, command))}
           on:keydown={onCmdKeydown}
-          on:focus={() => { cmdFocused = true; if (command) acUpdate(command) }}
-          on:blur={() => setTimeout(() => { cmdFocused = false; acVisible = false }, 150)}
+          on:focus={() => { cmdFocused = true; if (command) ac = acUpdate(commands, command) }}
+          on:blur={() => setTimeout(() => { cmdFocused = false; ac = { ...ac, visible: false } }, 150)}
         >
         <button
           class="btn btn-sm btn-accent"
@@ -460,17 +392,6 @@
     position: relative;
     flex-shrink: 0;
     border-bottom: 1px solid var(--border);
-  }
-
-  .header-grid-overlay {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.02;
-    background-image:
-      linear-gradient(var(--text-0) 1px, transparent 1px),
-      linear-gradient(90deg, var(--text-0) 1px, transparent 1px);
-    background-size: 40px 40px;
   }
 
   .header-content {
@@ -606,7 +527,6 @@
   .log-ts {
     color: var(--console-text-dim);
     flex-shrink: 0;
-    user-select: none;
   }
 
   .log-lvl {
@@ -769,14 +689,16 @@
 
   .ac-sugg-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
+    column-gap: 6px;
   }
 
   .ac-sugg-cmd {
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-1);
+    white-space: nowrap;
   }
   .ac-typed { color: var(--accent-bright); }
 

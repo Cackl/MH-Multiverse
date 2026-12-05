@@ -32,7 +32,7 @@
 
   const FLAGS: { key: string; name: string; desc: string }[] = [
     { key: 'terminals', name: 'Terminals tracker', desc: 'Shows terminal tracker when opening the Waypoint' },
-    { key: 'dps', name: 'DPS meter', desc: 'Shows the damage meter' },
+    { key: 'dps', name: 'DPS meter', desc: '' },
     { key: 'detector_log', name: 'Debug logging', desc: 'Writes overlay log files, separate to the Overlay log' },
   ]
 
@@ -169,7 +169,7 @@
         <div class="opt-row" class:dim={state !== 'trusted'}>
           <div class="opt-label">
             <span class="opt-name">{f.name}</span>
-            <span class="opt-desc">{f.desc}</span>
+            {#if f.desc}<span class="opt-desc">{f.desc}</span>{/if}
           </div>
           <div
             class="toggle-switch"
@@ -282,7 +282,7 @@
         {#if overlay?.dir}
           <button class="btn btn-sm btn-outline" on:click={() => openPath(overlay!.dir)}>Overlay Folder</button>
         {/if}
-        <button class="btn btn-sm btn-outline" on:click={() => openUrl(update!.html_url)}>Release page</button>
+        <button class="btn btn-sm btn-outline" use:tip={update!.html_url} on:click={() => openUrl(update!.html_url)}>Release page</button>
       {:else if update}
         Up to date (v{update.installed}).
       {/if}

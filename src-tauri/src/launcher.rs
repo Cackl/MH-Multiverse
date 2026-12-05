@@ -82,16 +82,19 @@ static GAME_WAS_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 /// install: the linked exe itself or its `Binaries\Win32`/`Win64` sibling (Force 32-bit).
 /// 1.52 and 1.53 both ship `MarvelHeroesOmega.exe` (1.48 has `MarvelHeroes2016.exe`), so the
 /// name alone can't tell installs apart. Falls back to the name when the path can't be read.
-fn is_game_process(process_name: &std::ffi::OsStr, process_exe: Option<&std::path::Path>, game_exe: &str) -> bool {
+/// `process_exe` is only called once the name matches.
+fn is_game_process(
+    process_name: &std::ffi::OsStr,
+    process_exe: impl FnOnce() -> Option<std::path::PathBuf>,
+    game_exe: &str,
+) -> bool {
     use std::path::Path;
     let linked = Path::new(game_exe);
     if !linked.file_name().is_some_and(|name| name.eq_ignore_ascii_case(process_name)) {
         return false;
     }
-    // sysinfo reports an empty path when it can't read one (a client run as administrator).
-    // ponytail: name match there, so the 1.52/1.53 mix-up returns for elevated clients only.
-    // QueryFullProcessImageNameW with PROCESS_QUERY_LIMITED_INFORMATION would read it.
-    let Some(exe) = process_exe.filter(|p| !p.as_os_str().is_empty()) else { return true };
+    let Some(exe) = process_exe().filter(|p| !p.as_os_str().is_empty()) else { return true };
+    let exe = exe.as_path();
     let key = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
     let binaries = |p: &Path| {
         p.parent()
@@ -100,6 +103,26 @@ fn is_game_process(process_name: &std::ffi::OsStr, process_exe: Option<&std::pat
             .map(key)
     };
     key(exe) == key(linked) || binaries(exe).is_some_and(|b| Some(b) == binaries(linked))
+}
+
+/// A process's exe path, read with limited query access, which also works on a process run
+/// as administrator.
+fn exe_path(pid: u32) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(handle);
+        read.ok()?;
+        Some(std::ffi::OsString::from_wide(&buf[..len as usize]).into())
+    }
 }
 
 #[tauri::command]
@@ -118,7 +141,11 @@ pub fn game_is_running(app: tauri::AppHandle, state: tauri::State<GameProcessSta
         true,
         sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::OnlyIfNotSet),
     );
-    let running = sys.processes().values().any(|p| is_game_process(p.name(), p.exe(), &game_exe));
+    // sysinfo's path comes back empty for a client run as administrator, so read it ourselves.
+    let running = sys.processes().values().any(|p| {
+        let exe = || p.exe().filter(|e| !e.as_os_str().is_empty()).map(Into::into).or_else(|| exe_path(p.pid().as_u32()));
+        is_game_process(p.name(), exe, &game_exe)
+    });
     drop(sys);
     // The frontend polls this every few seconds app-wide, so it doubles as the game-exit hook.
     if GAME_WAS_RUNNING.swap(running, std::sync::atomic::Ordering::SeqCst) && !running {
@@ -237,7 +264,7 @@ pub fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), Strin
         args.push(format!("-ResY={}", opts.resolution_height));
     }
 
-    // ponytail: split on whitespace, so a single argument can't contain spaces; add quote parsing if needed
+    // Split on whitespace, so a single argument can't contain spaces.
     args.extend(opts.extra_args.split_whitespace().map(String::from));
 
     if !server.email.is_empty() && opts.auto_login {

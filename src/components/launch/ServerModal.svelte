@@ -5,6 +5,8 @@
   import { syncAccount, validateEmail, validatePassword, validatePlayerName } from '../../lib/accountCommands'
   import { tip } from '../../lib/tooltip'
   import Dropdown from '../Dropdown.svelte'
+  import BackupPicker from './BackupPicker.svelte'
+  import { parsePastedHost } from '../../lib/pastedHost'
 
   export let server: Server | null = null
   export let initialTab: 'remote' | 'local' | null = null
@@ -18,11 +20,42 @@
   let host = server?.host ?? ''
   let email = server?.email ?? ''
   let password = ''
+  let showPassword = false
   let saving = false
   let error = ''
   // A new profile starts on Local once there is a server to run it on, otherwise on Remote.
   let isLocal  = server?.is_local  ?? (initialTab ? initialTab === 'local' : !!$appConfig.server_exe)
   let useHttps = server?.use_https ?? false
+
+  // ── Pasting into Host: a URL or server link fills Host, Use HTTPS and an empty Name ──
+  let pasteError = ''
+  let versionNote = ''
+  function applyPastedHost(text: string): boolean {
+    const p = parsePastedHost(text)
+    if (!p) return false
+    host = p.host
+    if (p.https !== undefined) useHttps = p.https
+    if (p.name && !name.trim()) name = p.name
+    pasteError = versionNote = ''
+    if (p.version) {
+      const match = $appConfig.linked.find(l => l.version === p.version)
+      if (match) linkedId = match.id
+      else versionNote = `This server uses client ${p.version}, which isn't linked in Settings.`
+    }
+    return true
+  }
+  function onHostPaste(e: ClipboardEvent) {
+    if (applyPastedHost(e.clipboardData?.getData('text') ?? '')) e.preventDefault()
+  }
+  // The clipboard icon. Reads the clipboard only on click, then behaves like Ctrl+V into an empty field.
+  async function pasteHost() {
+    let text: string
+    try { text = await invoke<string>('read_clipboard_text') } catch (e) { pasteError = String(e); return }
+    if (applyPastedHost(text)) return
+    if (!text.trim()) { pasteError = 'The clipboard has no text.'; return }
+    host = text.trim()
+    pasteError = ''
+  }
   // A new profile plays on the version that is active while it's made. Empty follows the active version.
   let linkedId = server?.linked_id ?? $appConfig.active_linked_id
   let startServer = server?.start_server ?? true
@@ -181,6 +214,7 @@
   let importPlayerName = ''
   let importEmail = ''
   let importPassword = ''
+  let showImportPassword = false
 
   let importSaving = false
   let importError = ''
@@ -467,15 +501,6 @@
     }
   }
 
-  function fileName(path: string): string {
-    return path.split(/[\\/]/).pop() ?? path
-  }
-
-  function formatDate(iso: string | null): string {
-    if (!iso) return ''
-    return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  }
-
   $: busy = saving || importSaving || restoreSaving
 
   // ── Server account (Local, Account.db servers only) ───────────────────
@@ -623,11 +648,18 @@
               <button
                 class="info-btn"
                 type="button"
-                use:tip={'Hostname or IP address only - no http:// prefix or path suffix required. Include a port as hostname:port if not on standard 80/443.'}
+                use:tip={'Hostname or IP address. Include a port as hostname:port if not on standard 80/443. Pasting a website URL or server link fills in the host and Use HTTPS.'}
                 tabindex="-1"
               >?</button>
             </div>
-            <input id="modal-host" type="text" bind:value={host} placeholder="e.g. 192.168.xxx, mhphoenix.net, &lt;hostname&gt;:&lt;port&gt;">
+            <div class="icon-field">
+              <input id="modal-host" type="text" bind:value={host} on:paste={onHostPaste} placeholder="e.g. 192.168.xxx, mhphoenix.net, &lt;hostname&gt;:&lt;port&gt;">
+              <button type="button" class="field-icon" aria-label="Paste from clipboard" use:tip={'Paste from clipboard'} on:click={pasteHost}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </button>
+            </div>
+            {#if pasteError}<div class="error" role="alert">{pasteError}</div>{/if}
+            {#if versionNote}<div class="hint-block" role="status">{versionNote}</div>{/if}
           </div>
           <label class="check-row">
             <input type="checkbox" bind:checked={useHttps}>
@@ -701,7 +733,15 @@
             Password
             {#if isEdit}<span class="hint">(leave blank to keep existing)</span>{/if}
           </label>
-          <input id="modal-password" type="password" bind:value={password} placeholder={isEdit ? '............' : 'Required'}>
+          <div class="icon-field">
+            <input id="modal-password" type={showPassword ? 'text' : 'password'} bind:value={password} placeholder={isEdit ? '............' : 'Required'}>
+            {#if password}
+              <button type="button" class="field-icon" aria-pressed={showPassword} aria-label={showPassword ? 'Hide password' : 'Show password'}
+                use:tip={showPassword ? 'Hide password' : 'Show password'} on:click={() => (showPassword = !showPassword)}>
+                {#if showPassword}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>{/if}
+              </button>
+            {/if}
+          </div>
         </div>
 
         {#if newAccount}
@@ -758,65 +798,13 @@
           <div class="warning-notice">{accountsError}</div>
         {/if}
 
-        <div class="form-group">
-          <div class="label-row">
-            <span class="field-label">From Download folder</span>
-          </div>
-          {#if !hasGameExe}
-            <div class="hint-block">Set the game executable path in Settings to enable this.</div>
-          {:else if loadingDownloads}
-            <div class="hint-block">Scanning...</div>
-          {:else if downloadScanError}
-            <div class="error">{downloadScanError}</div>
-          {:else if downloadBackups.length === 0}
-            <div class="hint-block">No backups found. Use Upload File below.</div>
-          {:else}
-            <div class="file-list">
-              {#each downloadBackups as backup (backup.path)}
-                <button
-                  type="button"
-                  class="file-row"
-                  class:selected={importFilePath === backup.path}
-                  on:click={() => loadImportFile(backup.path)}
-                >
-                  <span class="file-name">{backup.player_name}</span>
-                  <span class="file-date">{formatDate(backup.modified)}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-
-        <button type="button" class="btn btn-outline btn-sm" on:click={pickImportFile}>
-          Upload File
-        </button>
-
-        {#if importParseError}
-          <div class="error">{importParseError}</div>
-        {/if}
+        <BackupPicker
+          backups={downloadBackups} {hasGameExe} loading={loadingDownloads} scanError={downloadScanError}
+          path={importFilePath} parseError={importParseError} summary={importSummary}
+          onPick={loadImportFile} onUpload={pickImportFile}
+        />
 
         {#if importSummary}
-          <div class="import-summary">
-            <div class="summary-row">
-              <span class="summary-label">File</span>
-              <span class="summary-value mono" use:tip={importFilePath}>{fileName(importFilePath)}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Player</span>
-              <span class="summary-value">{importSummary.player_name}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Email</span>
-              <span class="summary-value mono">{importSummary.email}</span>
-            </div>
-            <div class="summary-row">
-              <span class="summary-label">Contents</span>
-              <span class="summary-value">
-                {importSummary.avatar_count} heroes, {importSummary.team_up_count} team-ups, {importSummary.item_count} items
-              </span>
-            </div>
-          </div>
-
           <div class="form-group">
             <label class="field-label" for="modal-import-server-name">Server Name</label>
             <input id="modal-import-server-name" type="text" bind:value={importServerName} placeholder={importDefaultName}>
@@ -851,7 +839,15 @@
 
           <div class="form-group">
             <label class="field-label" for="modal-import-password">Password</label>
-            <input id="modal-import-password" type="password" bind:value={importPassword} placeholder="Required">
+            <div class="icon-field">
+              <input id="modal-import-password" type={showImportPassword ? 'text' : 'password'} bind:value={importPassword} placeholder="Required">
+              {#if importPassword}
+                <button type="button" class="field-icon" aria-pressed={showImportPassword} aria-label={showImportPassword ? 'Hide password' : 'Show password'}
+                  use:tip={showImportPassword ? 'Hide password' : 'Show password'} on:click={() => (showImportPassword = !showImportPassword)}>
+                  {#if showImportPassword}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>{/if}
+                </button>
+              {/if}
+            </div>
           </div>
           {/if}
 
@@ -882,63 +878,13 @@
         {#if !restoreTargetAccount && !$jsonPersistence}
           <div class="hint-block">{accountsError || `No account in Account.db matches ${server?.email ?? "this profile's email"}.`}</div>
         {:else}
-          <div class="form-group">
-            <span class="field-label">From Download folder</span>
-            {#if !hasGameExe}
-              <div class="hint-block">Set the game executable path in Settings to enable this.</div>
-            {:else if loadingDownloads}
-              <div class="hint-block">Scanning...</div>
-            {:else if downloadScanError}
-              <div class="error">{downloadScanError}</div>
-            {:else if downloadBackups.length === 0}
-              <div class="hint-block">No backups found. Use Upload File below.</div>
-            {:else}
-              <div class="file-list">
-                {#each downloadBackups as backup (backup.path)}
-                  <button
-                    type="button"
-                    class="file-row"
-                    class:selected={restoreFilePath === backup.path}
-                    on:click={() => loadRestoreFile(backup.path)}
-                  >
-                    <span class="file-name">{backup.player_name}</span>
-                    <span class="file-date">{formatDate(backup.modified)}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
-
-          <button type="button" class="btn btn-outline btn-sm" on:click={pickRestoreFile}>
-            Upload File
-          </button>
-
-          {#if restoreParseError}
-            <div class="error">{restoreParseError}</div>
-          {/if}
+          <BackupPicker
+            backups={downloadBackups} {hasGameExe} loading={loadingDownloads} scanError={downloadScanError}
+            path={restoreFilePath} parseError={restoreParseError} summary={restoreSummary}
+            onPick={loadRestoreFile} onUpload={pickRestoreFile}
+          />
 
           {#if restoreSummary}
-            <div class="import-summary">
-              <div class="summary-row">
-                <span class="summary-label">File</span>
-                <span class="summary-value mono" use:tip={restoreFilePath}>{fileName(restoreFilePath)}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Player</span>
-                <span class="summary-value">{restoreSummary.player_name}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Email</span>
-                <span class="summary-value mono">{restoreSummary.email}</span>
-              </div>
-              <div class="summary-row">
-                <span class="summary-label">Contents</span>
-                <span class="summary-value">
-                  {restoreSummary.avatar_count} heroes, {restoreSummary.team_up_count} team-ups, {restoreSummary.item_count} items
-                </span>
-              </div>
-            </div>
-
             {#if $jsonPersistence}
               <div class="hint-block">The player name becomes {restoreSummary.player_name} ([JsonDBManager] PlayerName in Config).</div>
             {/if}
@@ -1046,6 +992,17 @@
   .label-row .field-label {
     margin-bottom: 0;
   }
+
+  .icon-field { position: relative; }
+  .icon-field input { padding-right: 32px; }
+  .field-icon {
+    position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
+    display: flex; align-items: center; justify-content: center;
+    background: none; border: none; color: var(--text-3); cursor: pointer;
+  }
+  .field-icon:hover, .field-icon[aria-pressed="true"] { color: var(--text-1); }
+  .field-icon:focus-visible { outline: 1px solid var(--accent-dim); }
+  .field-icon svg { width: 14px; height: 14px; }
 
   .hint {
     font-family: var(--font-body);
@@ -1172,76 +1129,6 @@
     padding: 6px 0;
   }
 
-  .file-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    max-height: 140px;
-    overflow-y: auto;
-  }
-
-  .file-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 7px 10px;
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.1s, background 0.1s;
-  }
-  .file-row:hover { background: var(--bg-2); border-color: var(--border-mid); }
-  .file-row.selected {
-    border-color: var(--accent-dim);
-    background: var(--accent-glow);
-  }
-
-  .file-name {
-    font-size: 12px;
-    color: var(--text-1);
-  }
-  .file-date {
-    font-size: 11px;
-    color: var(--text-3);
-    flex-shrink: 0;
-  }
-
-  .import-summary {
-    background: var(--bg-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .summary-row {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .summary-label {
-    font-family: var(--font-head);
-    font-size: var(--fs-min);
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-3);
-    width: 56px;
-    flex-shrink: 0;
-  }
-  .summary-value {
-    font-size: 12px;
-    color: var(--text-1);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .summary-value.mono { font-family: var(--font-mono); }
-
   .warning-notice {
     padding: 8px 12px;
     background: var(--amber-dim);
@@ -1250,7 +1137,4 @@
     font-size: 12px;
     color: var(--amber-bright);
   }
-
-  .btn-sm { padding: 5px 10px; font-size: 11px; align-self: flex-start; }
-
 </style>

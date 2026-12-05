@@ -84,8 +84,8 @@
   }
 </script>
 
-<div class="lv-head">
-  <span class="field-label">Linked Versions</span>
+<div class="lv-head subsection-title">
+  <span>Linked versions</span>
   <button class="btn btn-sm btn-outline" on:click={add}>Add version</button>
 </div>
 
@@ -160,7 +160,6 @@
     align-items: center;
     justify-content: space-between;
   }
-  .lv-head .field-label { margin-bottom: 0; }
 
   .tag-active { color: var(--accent); border-color: var(--accent-dim); }
   .lv-version, .lv-value {

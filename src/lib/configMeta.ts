@@ -91,7 +91,7 @@ export const CONFIG_SCHEMA: NavSection[] = [
           { key: 'MaxLoginQueueClients',  section: 'PlayerManager', type: 'number', label: 'Login queue size',  description: 'Most players that can wait in the login queue at once.', min: 0, int: true },
           { key: 'EnableTownPlayerLimit', section: 'PlayerManager', type: 'bool',   label: 'Town player limit', description: 'Towns respect the player limits set in their region data.' },
           { key: 'ShowNewsOnLogin',       section: 'PlayerManager', type: 'bool',   label: 'News on login',     description: 'Opens the news window after login.' },
-          { key: 'NewsUrl',               section: 'PlayerManager', type: 'string', label: 'News URL',          description: 'Page shown in the news window.' },
+          { key: 'NewsUrl',               section: 'PlayerManager', type: 'string', label: 'News URL',          description: '' },
         ],
       },
       {
@@ -99,7 +99,7 @@ export const CONFIG_SCHEMA: NavSection[] = [
         fields: [
           { key: 'EnableChatTips',         section: 'GroupingManager', type: 'bool',   label: 'Chat tips',             description: 'Broadcasts tips to all players in chat.' },
           { key: 'ChatTipFileName',        section: 'GroupingManager', type: 'string', label: 'Chat tips file',        description: 'File in the Data folder that holds the tips.' },
-          { key: 'ChatTipIntervalMinutes', section: 'GroupingManager', type: 'number', label: 'Tip interval (min)',    description: 'Minutes between tips.', min: 0 },
+          { key: 'ChatTipIntervalMinutes', section: 'GroupingManager', type: 'number', label: 'Tip interval (min)',    description: '', min: 0 },
           { key: 'ChatTipShuffle',         section: 'GroupingManager', type: 'bool',   label: 'Shuffle tips',          description: 'Shows the tips in random order.' },
           { key: 'LogPrivateChatRooms',    section: 'GroupingManager', type: 'bool',   label: 'Log private chat',      description: 'Writes tell, party and guild messages to the server log.' },
         ],
@@ -179,11 +179,11 @@ export const CONFIG_SCHEMA: NavSection[] = [
       {
         title: 'Systems',
         fields: [
-          { key: 'TeamUpSystemEnabled',       section: 'GameOptions', type: 'bool', label: 'Team-ups',          description: 'Turns on team-ups.' },
-          { key: 'AchievementsEnabled',       section: 'GameOptions', type: 'bool', label: 'Achievements',      description: 'Turns on achievements.' },
-          { key: 'OmegaMissionsEnabled',      section: 'GameOptions', type: 'bool', label: 'Shared quests',     description: 'Turns on shared quests.' },
-          { key: 'VeteranRewardsEnabled',     section: 'GameOptions', type: 'bool', label: 'Login rewards',     description: 'Turns on login rewards.' },
-          { key: 'LeaderboardsEnabled',       section: 'GameOptions', type: 'bool', label: 'Leaderboards',      description: 'Turns on leaderboards.' },
+          { key: 'TeamUpSystemEnabled',       section: 'GameOptions', type: 'bool', label: 'Team-ups',          description: '' },
+          { key: 'AchievementsEnabled',       section: 'GameOptions', type: 'bool', label: 'Achievements',      description: '' },
+          { key: 'OmegaMissionsEnabled',      section: 'GameOptions', type: 'bool', label: 'Shared quests',     description: '' },
+          { key: 'VeteranRewardsEnabled',     section: 'GameOptions', type: 'bool', label: 'Login rewards',     description: '' },
+          { key: 'LeaderboardsEnabled',       section: 'GameOptions', type: 'bool', label: 'Leaderboards',      description: '' },
           { key: 'IsDifficultySliderEnabled', section: 'GameOptions', type: 'bool', label: 'Difficulty choice', description: 'Players can pick a region\'s difficulty.' },
         ],
       },
@@ -252,12 +252,12 @@ export const CONFIG_SCHEMA: NavSection[] = [
         title: 'Store pages',
         fields: [
           { key: 'HomePageUrl',           section: 'MTXStore', type: 'string', label: 'Home page',       description: 'Page shown on the Home tab.' },
-          { key: 'HomeBannerPageUrl',     section: 'MTXStore', type: 'string', label: 'Home banner',     description: 'Banner above the Home tab.' },
-          { key: 'HeroesBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Heroes banner',   description: 'Banner above the Heroes tab.' },
-          { key: 'CostumesBannerPageUrl', section: 'MTXStore', type: 'string', label: 'Costumes banner', description: 'Banner above the Costumes tab.' },
-          { key: 'BoostsBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Items banner',    description: 'Banner above the Items tab.' },
-          { key: 'ChestsBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Cards banner',    description: 'Banner above the Cards tab.' },
-          { key: 'SpecialsBannerPageUrl', section: 'MTXStore', type: 'string', label: 'Specials banner', description: 'Banner above the Specials tab.' },
+          { key: 'HomeBannerPageUrl',     section: 'MTXStore', type: 'string', label: 'Home banner',     description: '' },
+          { key: 'HeroesBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Heroes banner',   description: '' },
+          { key: 'CostumesBannerPageUrl', section: 'MTXStore', type: 'string', label: 'Costumes banner', description: '' },
+          { key: 'BoostsBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Items banner',    description: '' },
+          { key: 'ChestsBannerPageUrl',   section: 'MTXStore', type: 'string', label: 'Cards banner',    description: '' },
+          { key: 'SpecialsBannerPageUrl', section: 'MTXStore', type: 'string', label: 'Specials banner', description: '' },
           { key: 'RealMoneyUrl',          section: 'MTXStore', type: 'string', label: 'Add G page',      description: 'Page shown in the Add G window.' },
         ],
       },
@@ -317,10 +317,20 @@ export const CONFIG_SCHEMA: NavSection[] = [
 ]
 
 /** "Section.Key" for every key a named page above already shows. */
-const SCHEMA_KEYS = new Set(
-  CONFIG_SCHEMA.flatMap(p => [...(p.fields ?? []), ...(p.subsections ?? []).flatMap(s => s.fields)])
-    .map(f => `${f.section}.${f.key}`)
+/** "Section.Key" to the page that shows it and its "Label (Group)" name. Keys missing here are on All settings. */
+const PLACE = new Map(
+  CONFIG_SCHEMA.flatMap(p => [
+    ...(p.fields ?? []).map(f => [f, `${f.label} (${p.label})`] as const),
+    ...(p.subsections ?? []).flatMap(s => s.fields.map(f => [f, `${f.label} (${s.title})`] as const)),
+  ].map(([f, name]) => [`${f.section}.${f.key}`, { page: p.id, name }] as const))
 )
+const SCHEMA_KEYS = new Set(PLACE.keys())
+
+/** A field's label and the group it's in, like "Port (Web frontend)", so two fields with the same label can be told apart.
+ *  Group titles are unique across pages, so the page isn't needed. */
+export function fieldPlace(field: Field): string {
+  return PLACE.get(`${field.section}.${field.key}`)?.name ?? `${field.key} (${field.section})`
+}
 
 type IniData = Record<string, Record<string, string>>
 
@@ -382,4 +392,28 @@ export function otherSettings(values: IniData, defaults: IniData, descriptions: 
     })
     return { title: section, fields }
   }).filter(s => s.fields.length)
+}
+
+/** Settings matching every word of the query in their label, INI key, description or group title, across all pages
+ *  and All settings (`other`, from otherSettings). Groups are titled "Page › Group". Empty query gives no groups. */
+export function searchConfig(query: string, hasInfinity: boolean, other: SubSection[]): SubSection[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const pages = [
+    ...CONFIG_SCHEMA.map(p => ({ label: p.label, groups: p.subsections ?? (p.fields ? [{ title: '', fields: p.fields }] : []) })),
+    { label: 'All settings', groups: other },
+  ]
+  return pages.flatMap(p => p.groups.map(g => ({
+    title: g.title ? `${p.label} › ${g.title}` : p.label,
+    fields: fieldsFor(g.fields, hasInfinity).filter(f => {
+      const text = `${f.label} ${f.key} ${f.description} ${g.title}`.toLowerCase()
+      return words.every(w => text.includes(w))
+    }),
+  }))).filter(g => g.fields.length)
+}
+
+/** Ids of the pages holding these changes (from changedValues). */
+export function editedPages(changes: IniData): Set<string> {
+  return new Set(Object.entries(changes).flatMap(([section, keys]) =>
+    Object.keys(keys).map(key => PLACE.get(`${section}.${key}`)?.page ?? 'all')))
 }

@@ -486,7 +486,7 @@ pub(crate) const SERVER_RATES_FILE: &str = "LiveTuningDataMultiverse.json";
 /// (ICU) rather than ordinal: `_` < `-` < `.` < other punctuation < digits < letters, letters
 /// ignoring case first. This is why `LiveTuningData_X.json` loads before
 /// `LiveTuningDataGlobal.json`.
-// ponytail: covers the characters that appear in tuning file names, not full ICU collation.
+// Covers the characters that appear in tuning file names, not full ICU collation.
 pub(crate) fn server_sort_key(name: &str) -> (Vec<(u8, u32)>, String) {
     let primary = name
         .chars()

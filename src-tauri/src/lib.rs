@@ -53,7 +53,7 @@ static CLOSE_ACKED: AtomicU64 = AtomicU64::new(0);
 /// Hands the close to the window, which checks for unsaved edits and a running
 /// update, then calls `exit_app`. If the window doesn't answer within 3 s it is
 /// hung, so the server is stopped gracefully and the app exits from here.
-// ponytail: the fallback drops unsaved edits, the hung window couldn't save them anyway.
+// The fallback drops unsaved edits, the hung window couldn't save them anyway.
 fn request_close(app: &AppHandle) {
     let id = CLOSE_REQUESTS.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit("close-requested", id);
@@ -64,6 +64,35 @@ fn request_close(app: &AppHandle) {
             server::exit_gracefully(&app);
         }
     });
+}
+
+/// The clipboard's text, read only when the user clicks the paste icon in Add Server's Host field.
+/// Capped at 2048 characters, more than any host or server link needs.
+#[tauri::command]
+fn read_clipboard_text() -> Result<String, String> {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    const CF_UNICODETEXT: u32 = 13;
+    const MAX_CHARS: usize = 2048;
+    unsafe {
+        OpenClipboard(None).map_err(|_| "The clipboard is in use by another app. Try again.".to_string())?;
+        let text = (|| {
+            let Ok(handle) = GetClipboardData(CF_UNICODETEXT) else { return String::new() };
+            let mem = HGLOBAL(handle.0);
+            let ptr = GlobalLock(mem) as *const u16;
+            if ptr.is_null() {
+                return String::new();
+            }
+            let units = std::slice::from_raw_parts(ptr, (GlobalSize(mem) / 2).min(MAX_CHARS));
+            let end = units.iter().position(|&c| c == 0).unwrap_or(units.len());
+            let text = String::from_utf16_lossy(&units[..end]);
+            let _ = GlobalUnlock(mem);
+            text
+        })();
+        let _ = CloseClipboard();
+        Ok(text)
+    }
 }
 
 /// The window received close request `id`.
@@ -83,6 +112,21 @@ fn exit_app(app: AppHandle) -> Result<(), String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Turns off Edge's reload/find/print hotkeys, its right-click menu and its form autofill.
+unsafe fn disable_browser_defaults(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+) -> windows::core::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Settings3, ICoreWebView2Settings4,
+    };
+    use windows::core::Interface;
+    let settings = controller.CoreWebView2()?.Settings()?;
+    settings.SetAreDefaultContextMenusEnabled(false)?;
+    settings.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
+    settings.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(ServerState(Arc::new(Mutex::new(ServerProcess::empty()))))
@@ -98,6 +142,9 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_window_state::Builder::default().build())?;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.restore_state(WINDOW_STATE_FLAGS);
+                let _ = window.with_webview(|wv| unsafe {
+                    let _ = disable_browser_defaults(&wv.controller());
+                });
             }
             std::thread::spawn(app_update::cleanup_leftovers);
             let handle = app.handle().clone();
@@ -119,6 +166,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             close_ack,
+            read_clipboard_text,
             exit_app,
             config::get_config,
             config::take_config_notice,
