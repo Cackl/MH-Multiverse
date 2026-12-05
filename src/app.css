@@ -558,30 +558,6 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
 
-/* ── Grid overlay (shared decorative background) ── */
-.grid-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.02;
-  background-image:
-    linear-gradient(var(--text-0) 1px, transparent 1px),
-    linear-gradient(90deg, var(--text-0) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
-
-/* ── Panel background gradient ── */
-.panel-bg {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    var(--panel-grad-top) 0%,
-    transparent var(--panel-grad-mid)
-  );
-}
-
 [data-theme="mh-itembase"] {
   --bg-0: #04101a;
   --bg-1: #081826;

@@ -200,7 +200,7 @@
   <!-- Header bar with grid background -->
   <div class="server-header">
     <div class="panel-bg"></div>
-    <div class="header-grid-overlay"></div>
+    <div class="grid-overlay"></div>
     <div class="header-content">
       <div class="header-row-1">
         <div class="section-title">Local Server</div>
@@ -392,17 +392,6 @@
     position: relative;
     flex-shrink: 0;
     border-bottom: 1px solid var(--border);
-  }
-
-  .header-grid-overlay {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.02;
-    background-image:
-      linear-gradient(var(--text-0) 1px, transparent 1px),
-      linear-gradient(90deg, var(--text-0) 1px, transparent 1px);
-    background-size: 40px 40px;
   }
 
   .header-content {
