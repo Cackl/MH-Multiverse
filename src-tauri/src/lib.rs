@@ -83,6 +83,21 @@ fn exit_app(app: AppHandle) -> Result<(), String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Turns off Edge's reload/find/print hotkeys, its right-click menu and its form autofill.
+unsafe fn disable_browser_defaults(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+) -> windows::core::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Settings3, ICoreWebView2Settings4,
+    };
+    use windows::core::Interface;
+    let settings = controller.CoreWebView2()?.Settings()?;
+    settings.SetAreDefaultContextMenusEnabled(false)?;
+    settings.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
+    settings.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(ServerState(Arc::new(Mutex::new(ServerProcess::empty()))))
@@ -98,6 +113,9 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_window_state::Builder::default().build())?;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.restore_state(WINDOW_STATE_FLAGS);
+                let _ = window.with_webview(|wv| unsafe {
+                    let _ = disable_browser_defaults(&wv.controller());
+                });
             }
             std::thread::spawn(app_update::cleanup_leftovers);
             let handle = app.handle().clone();
