@@ -1013,10 +1013,7 @@ fn remove_backup(server_exe: &str, backup_id: &str) -> Result<(), String> {
         return Err(format!("Backup '{backup_id}' not found"));
     }
 
-    std::fs::remove_dir_all(&backup_dir)
-        .map_err(|e| format!("Cannot delete backup: {e}"))?;
-
-    Ok(())
+    crate::recycle::recycle(&backup_dir).map_err(|e| format!("Cannot delete backup: {e}"))
 }
 
 #[tauri::command]

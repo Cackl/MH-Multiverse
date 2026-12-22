@@ -82,8 +82,8 @@ pub fn install_jarvis(game_exe: String, version: String, file: String) -> Result
 }
 
 #[tauri::command]
-pub fn remove_jarvis(game_exe: String) -> Result<(), String> {
-    remove(&game_exe)
+pub async fn remove_jarvis(game_exe: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remove(&game_exe)).await.map_err(|e| e.to_string())?
 }
 
 /// The Jarvis build for `client` in a release zip, which has one dinput8.dll per client build.
@@ -140,7 +140,7 @@ fn remove(game_exe: &str) -> Result<(), String> {
     match status(game_exe) {
         DllStatus::None => Ok(()),
         DllStatus::Other => Err("The dinput8.dll in the client folder isn't Jarvis, so Multiverse leaves it alone.".into()),
-        DllStatus::Jarvis { .. } => std::fs::remove_file(dll_path(game_exe))
+        DllStatus::Jarvis { .. } => crate::recycle::recycle(&dll_path(game_exe))
             .map_err(|e| format!("Cannot remove Jarvis: {e}. Close the game if it's running.")),
     }
 }

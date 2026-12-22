@@ -62,7 +62,7 @@
   async function removeJarvis(l: LinkedInstall) {
     if (!await askConfirm({
       title: 'Remove Jarvis?',
-      message: 'Deletes dinput8.dll from the client folder. Servers that require Jarvis will turn this client away.',
+      message: 'Moves dinput8.dll from the client folder to the Recycle Bin. Servers that require Jarvis will turn this client away.',
       okLabel: 'Remove', cancelLabel: 'Keep it',
     })) return
     error = ''

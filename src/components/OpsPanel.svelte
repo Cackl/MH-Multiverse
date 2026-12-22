@@ -697,7 +697,7 @@
 
                     {#if confirmingDelete === backup.id}
                       <div class="confirm-row">
-                        <span class="confirm-text">Delete this backup permanently?</span>
+                        <span class="confirm-text">Move this backup to the Recycle Bin?</span>
                         <button class="btn btn-sm btn-red" on:click={() => deleteBackup(backup.id)}>Delete</button>
                         <button class="btn btn-sm btn-outline" on:click={cancelConfirm}>Cancel</button>
                       </div>

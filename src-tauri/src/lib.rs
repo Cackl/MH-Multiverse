@@ -16,6 +16,7 @@ mod paths;
 mod app_update;
 mod overlay;
 mod profile_import;
+mod recycle;
 #[cfg(test)]
 mod test_helpers;
 #[cfg(test)]
