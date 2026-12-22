@@ -11,8 +11,8 @@ fn jarvis_dll(target: &str) -> Vec<u8> {
 
 #[test]
 fn status_tells_jarvis_from_other_dlls() {
-    assert_eq!(status_of(&jarvis_dll("1.52.0.1700")), DllStatus::Jarvis { target: Some("1.52") });
-    assert_eq!(status_of(&jarvis_dll("1.4.0.26")), DllStatus::Jarvis { target: None });
+    assert_eq!(status_of(&jarvis_dll("1.52.0.1700")), DllStatus::Jarvis { target: Some("1.52"), version: None });
+    assert_eq!(status_of(&jarvis_dll("1.4.0.26")), DllStatus::Jarvis { target: None, version: None });
     assert_eq!(status_of(b"MZ some other dinput8 wrapper"), DllStatus::Other);
     assert_eq!(status(""), DllStatus::None);
 }
@@ -26,18 +26,18 @@ fn install_and_remove_never_touch_a_dll_that_isnt_jarvis() {
     let dll = dir.path().join("dinput8.dll");
 
     fs::write(&src, b"not jarvis").unwrap();
-    assert!(install(exe, &src).is_err());
+    assert!(install(exe, "1.48", &src).is_err());
     assert!(!dll.exists());
 
     fs::write(&src, jarvis_dll("1.48.0.1712")).unwrap();
-    assert_eq!(install(exe, &src).unwrap(), DllStatus::Jarvis { target: Some("1.48") });
-    assert_eq!(status(exe), DllStatus::Jarvis { target: Some("1.48") });
+    assert_eq!(install(exe, "1.48", &src).unwrap(), DllStatus::Jarvis { target: Some("1.48"), version: None });
+    assert_eq!(status(exe), DllStatus::Jarvis { target: Some("1.48"), version: None });
     remove(exe).unwrap();
     assert!(!dll.exists());
     remove(exe).unwrap();
 
     fs::write(&dll, b"someone else's wrapper").unwrap();
-    assert!(install(exe, &src).is_err());
+    assert!(install(exe, "1.48", &src).is_err());
     assert!(remove(exe).is_err());
     assert_eq!(fs::read(&dll).unwrap(), b"someone else's wrapper");
 }
@@ -81,7 +81,7 @@ fn sync_copies_updates_and_removes_the_client_copy() {
 
 #[test]
 fn jarvis_problem_covers_each_way_jarvis_wont_run() {
-    let j52 = DllStatus::Jarvis { target: Some("1.52") };
+    let j52 = DllStatus::Jarvis { target: Some("1.52"), version: None };
     assert!(jarvis_problem(&DllStatus::None, Some("1.52"), false).is_some());
     assert!(jarvis_problem(&DllStatus::Other, Some("1.52"), false).is_some());
     assert!(jarvis_problem(&j52, Some("1.48"), false).unwrap().contains("for 1.52"));
@@ -89,5 +89,68 @@ fn jarvis_problem_covers_each_way_jarvis_wont_run() {
     assert_eq!(jarvis_problem(&j52, Some("1.52"), false), None);
     // An unknown client or target can't be checked, so it isn't refused.
     assert_eq!(jarvis_problem(&j52, None, false), None);
-    assert_eq!(jarvis_problem(&DllStatus::Jarvis { target: None }, Some("1.52"), false), None);
+    assert_eq!(jarvis_problem(&DllStatus::Jarvis { target: None, version: None }, Some("1.52"), false), None);
+}
+
+#[test]
+fn version_is_read_only_beside_the_version_line() {
+    // Laid out as in 1.0.0 RC1, with ImGui's version far away.
+    let build = |near: &[u8]| {
+        let mut dll = b"MZ\0".to_vec();
+        dll.extend_from_slice(near);
+        dll.extend_from_slice(b"JARVIS %s (%s @ %s)\x002026.12.22 04:54:53 UTC\0");
+        dll.extend_from_slice(&[0; 400]);
+        dll.extend_from_slice(b"1.93.2\0");
+        dll
+    };
+    let version = |near: &[u8]| version_in(&build(near));
+    assert_eq!(version(b"Game\0About\x0096ff754\0\0master\0\x001.0.0\0").as_deref(), Some("1.0.0-96ff754"));
+    assert_eq!(version(b"unknown\0master\x001.0.0\0"), None);
+    assert_eq!(version(b"96ff754\x001.0.0\x002.0.0\0"), None);
+    assert_eq!(version_in(b"96ff754\x001.0.0\0"), None);
+}
+
+#[test]
+fn version_problem_follows_allowed_jarvis_versions() {
+    let jarvis = |v: Option<&str>| DllStatus::Jarvis { target: None, version: v.map(Into::into) };
+    let rc = jarvis(Some("1.0.0-96ff754"));
+    for allowed in ["", " ; ", "1.0.0-96ff754", "0.1.0-57dcfbb; 1.0.0-96ff754"] {
+        assert_eq!(version_problem(&rc, allowed), None, "{allowed}");
+    }
+    // The server compares the whole string, commit included.
+    assert!(version_problem(&rc, "1.0.0").is_some());
+    assert!(version_problem(&rc, "1.0.1-abcdef0").unwrap().contains("1.0.1-abcdef0"));
+    assert_eq!(version_problem(&jarvis(None), "1.0.0"), None);
+}
+
+/// A zip of (path, contents).
+fn zip_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (path, bytes) in files {
+        zip.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_release_zip_installs_the_build_for_the_client() {
+    let zip = zip_of(&[
+        ("README.txt", b"[Jarvis]".to_vec()),
+        ("v48/dinput8.dll", jarvis_dll("1.48.0.1712")),
+        ("v52/dinput8.dll", jarvis_dll("1.52.0.1700")),
+    ]);
+    assert_eq!(dll_from_zip(&zip, "1.52").unwrap(), jarvis_dll("1.52.0.1700"));
+    assert!(dll_from_zip(&zip, "1.53").unwrap_err().contains("1.53"));
+    assert!(dll_from_zip(&zip, "").is_err());
+    assert!(dll_from_zip(&zip_of(&[("dinput8.dll", b"other".to_vec())]), "1.52").is_err());
+    assert!(dll_from_zip(b"PK\x03\x04 broken", "1.52").is_err());
+
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("MarvelHeroesOmega.exe");
+    let src = dir.path().join("Jarvis.zip");
+    fs::write(&src, &zip).unwrap();
+    install(exe.to_str().unwrap(), "1.48", &src).unwrap();
+    assert_eq!(fs::read(dir.path().join("dinput8.dll")).unwrap(), jarvis_dll("1.48.0.1712"));
 }

@@ -1,6 +1,7 @@
 //! Jarvis, Crypto137's client mod: a dinput8.dll beside the game exe. Detection, install and
 //! remove, the patch pak a launch passes, and the login checks a local server will make.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -10,6 +11,8 @@ use crate::config::{AppConfig, Server};
 const DLL: &str = "dinput8.dll";
 /// The tag every Jarvis build writes its log lines with.
 const MARKER: &[u8] = b"[Jarvis]";
+/// The About tab's version line. The compiler stores its version and commit beside it.
+const VERSION_LINE: &[u8] = b"JARVIS %s (%s";
 /// The file MHServerEmu loads as its patch pak, from its own Data/Game.
 const SERVER_PATCH_PAK: &str = "patch.sip";
 
@@ -20,17 +23,34 @@ pub enum DllStatus {
     None,
     /// A dinput8.dll that isn't Jarvis. Never replaced or removed.
     Other,
-    /// `target` is the client build it is for, None when it can't be read.
-    Jarvis { target: Option<&'static str> },
+    /// `target` is the client build it is for and `version` is "1.0.0-96ff754", as Jarvis sends it
+    /// at login. None when they can't be read.
+    Jarvis { target: Option<&'static str>, version: Option<String> },
 }
 
 fn is_jarvis(bytes: &[u8]) -> bool {
     bytes.windows(MARKER.len()).any(|w| w == MARKER)
 }
 
+/// "<version>-<commit>" from the strings around `VERSION_LINE`. Only there, since ImGui's own version
+/// is in the dll too. None unless there is exactly one of each.
+fn version_in(bytes: &[u8]) -> Option<String> {
+    let at = bytes.windows(VERSION_LINE.len()).position(|w| w == VERSION_LINE)?;
+    let near = &bytes[at.saturating_sub(256)..(at + 256).min(bytes.len())];
+    let only = |matches: fn(&str) -> bool| {
+        let mut found = near.split(|b| *b == 0).filter_map(|s| std::str::from_utf8(s).ok()).filter(|s| matches(s));
+        found.next().filter(|_| found.next().is_none())
+    };
+    let version = only(|s| {
+        s.split('.').count() == 3 && s.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })?;
+    let commit = only(|s| s.len() >= 7 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))?;
+    Some(format!("{version}-{commit}"))
+}
+
 fn status_of(bytes: &[u8]) -> DllStatus {
     if is_jarvis(bytes) {
-        DllStatus::Jarvis { target: crate::versions::jarvis_target_in(bytes) }
+        DllStatus::Jarvis { target: crate::versions::jarvis_target_in(bytes), version: version_in(bytes) }
     } else {
         DllStatus::Other
     }
@@ -53,9 +73,12 @@ pub fn jarvis_status(game_exe: String) -> DllStatus {
     status(&game_exe)
 }
 
+/// `file` is a Jarvis dll or its release zip. `version` is the linked version's, for a client whose
+/// own can't be detected.
 #[tauri::command]
-pub fn install_jarvis(game_exe: String, dll: String) -> Result<DllStatus, String> {
-    install(&game_exe, Path::new(&dll))
+pub fn install_jarvis(game_exe: String, version: String, file: String) -> Result<DllStatus, String> {
+    let client = crate::versions::client_version(&game_exe).unwrap_or(&version);
+    install(&game_exe, client, Path::new(&file))
 }
 
 #[tauri::command]
@@ -63,11 +86,41 @@ pub fn remove_jarvis(game_exe: String) -> Result<(), String> {
     remove(&game_exe)
 }
 
-fn install(game_exe: &str, src: &Path) -> Result<DllStatus, String> {
+/// The Jarvis build for `client` in a release zip, which has one dinput8.dll per client build.
+/// Goes by what each dll targets, not by its folder.
+fn dll_from_zip(zip: &[u8], client: &str) -> Result<Vec<u8>, String> {
+    if client.is_empty() {
+        return Err("Set the version of this client first, so the right Jarvis can be picked from the zip.".into());
+    }
+    let bad = |e: &dyn std::fmt::Display| format!("Cannot read the zip: {e}");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| bad(&e))?;
+    let mut any = false;
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i).map_err(|e| bad(&e))?;
+        if !entry.enclosed_name().and_then(|p| p.file_name().map(|n| n.eq_ignore_ascii_case(DLL))).unwrap_or(false) {
+            continue;
+        }
+        // Jarvis is under 1 MB. The cap stops a bad zip from filling memory.
+        let mut dll = Vec::new();
+        entry.take(32 << 20).read_to_end(&mut dll).map_err(|e| bad(&e))?;
+        if let DllStatus::Jarvis { target, .. } = status_of(&dll) {
+            if target == Some(client) {
+                return Ok(dll);
+            }
+            any = true;
+        }
+    }
+    Err(if any { format!("That zip has no Jarvis build for {client}.") } else { "That zip has no Jarvis build in it.".into() })
+}
+
+fn install(game_exe: &str, client: &str, src: &Path) -> Result<DllStatus, String> {
     if game_exe.is_empty() {
         return Err("Set the client first.".into());
     }
-    let bytes = std::fs::read(src).map_err(|e| format!("Cannot read {}: {e}", src.display()))?;
+    let mut bytes = std::fs::read(src).map_err(|e| format!("Cannot read {}: {e}", src.display()))?;
+    if bytes.starts_with(b"PK\x03\x04") {
+        bytes = dll_from_zip(&bytes, client)?;
+    }
     if !is_jarvis(&bytes) {
         return Err("That file isn't a Jarvis build.".into());
     }
@@ -142,7 +195,7 @@ fn jarvis_problem(jarvis: &DllStatus, client: Option<&str>, force_32bit: bool) -
     match jarvis {
         DllStatus::None => Some("Install it in Settings under Linked versions.".into()),
         DllStatus::Other => Some("The dinput8.dll in the client folder isn't Jarvis.".into()),
-        DllStatus::Jarvis { target: Some(t) } if client.is_some_and(|c| c != *t) => {
+        DllStatus::Jarvis { target: Some(t), .. } if client.is_some_and(|c| c != *t) => {
             Some(format!("The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
         }
         _ if force_32bit => Some("Jarvis only loads in the 64-bit client. Turn off Force 32-bit client in Settings.".into()),
@@ -150,12 +203,20 @@ fn jarvis_problem(jarvis: &DllStatus, client: Option<&str>, force_32bit: bool) -
     }
 }
 
+/// Why AllowedJarvisVersions (";" between versions, empty allows any) would refuse this Jarvis, or
+/// None. A version that can't be read isn't refused.
+fn version_problem(jarvis: &DllStatus, allowed: &str) -> Option<String> {
+    let DllStatus::Jarvis { version: Some(v), .. } = jarvis else { return None };
+    let list: Vec<&str> = allowed.split(';').map(str::trim).filter(|a| !a.is_empty()).collect();
+    (!list.is_empty() && !list.contains(&v.as_str())).then(|| format!("The installed Jarvis is {v} and the server allows {}.", list.join(", ")))
+}
+
 fn config_is_true(server_exe: &str, key: &str) -> bool {
     crate::ini::read_merged_value(server_exe, "PlayerManager", key, "false").trim().eq_ignore_ascii_case("true")
 }
 
 /// Run before a launch. Copies a local server's patch.sip to the client, and checks that Jarvis will
-/// run when a local server requires it. Returns the patch pak to pass with -patchpak, or why the
+/// run, in an allowed version, when a local server requires it. Returns the patch pak to pass with -patchpak, or why the
 /// login would be refused, since the game itself only says a patch is required. Pak contents aren't
 /// compared: the patch pak is our own copy, and the stock paks are meant to stay unedited.
 pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<String>, String> {
@@ -194,6 +255,9 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
     let client = crate::versions::client_version(&config.game_exe);
     if let Some(why) = jarvis_problem(&jarvis, client, config.launch_options.force_32bit) {
         return Err(format!("This server only lets in clients running Jarvis. {why}"));
+    }
+    if let Some(why) = version_problem(&jarvis, &versions) {
+        return Err(format!("This server only lets in certain Jarvis versions (AllowedJarvisVersions). {why}"));
     }
     Ok(patch)
 }

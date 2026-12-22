@@ -47,11 +47,11 @@
   $: for (const l of $appConfig.linked) if (!(l.game_exe in jarvis)) readJarvis(l.game_exe)
 
   async function installJarvis(l: LinkedInstall) {
-    const dll = await open({ filters: [{ name: 'Jarvis', extensions: ['dll'] }], multiple: false })
-    if (typeof dll !== 'string') return
+    const file = await open({ filters: [{ name: 'Jarvis zip or dll', extensions: ['zip', 'dll'] }], multiple: false })
+    if (typeof file !== 'string') return
     error = ''
     try {
-      const s = await invoke<JarvisStatus>('install_jarvis', { gameExe: l.game_exe, dll })
+      const s = await invoke<JarvisStatus>('install_jarvis', { gameExe: l.game_exe, version: l.version, file })
       jarvis = { ...jarvis, [l.game_exe]: s }
     } catch (e) {
       error = String(e)
@@ -188,7 +188,7 @@
         {:else}
           <div class="lv-actions">
             <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l)}
-              use:tip={'Copies a Jarvis dinput8.dll you pick into the client folder.'}>{js.kind === 'jarvis' ? 'Replace' : 'Install'}</button>
+              use:tip={'Pick the Jarvis zip or a dinput8.dll. The build for this client is copied into the client folder.'}>{js.kind === 'jarvis' ? 'Replace' : 'Install'}</button>
             {#if js.kind === 'jarvis'}<button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Remove</button>{/if}
           </div>
         {/if}
@@ -223,6 +223,7 @@
     color: var(--text-1);
     font-variant-numeric: tabular-nums;
   }
+  .lv-value { user-select: text; }
   .lv-version { min-width: 56px; text-align: right; }
   .warn { color: var(--amber); }
 

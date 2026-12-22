@@ -5,10 +5,10 @@ describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
     expect(jarvisLabel({ kind: 'none' }, '1.52')).toEqual({ text: 'Not installed', warn: false })
     expect(jarvisLabel({ kind: 'other' }, '1.52').warn).toBe(true)
-    expect(jarvisLabel({ kind: 'jarvis', target: '1.52' }, '1.52')).toEqual({ text: 'For 1.52', warn: false })
-    expect(jarvisLabel({ kind: 'jarvis', target: '1.48' }, '1.52')).toEqual({ text: 'For 1.48, client is 1.52', warn: true })
-    expect(jarvisLabel({ kind: 'jarvis', target: '1.48' }, null).warn).toBe(false)
-    expect(jarvisLabel({ kind: 'jarvis', target: null }, '1.52')).toEqual({ text: 'Installed', warn: false })
+    expect(jarvisLabel({ kind: 'jarvis', target: '1.52', version: '1.0.0-96ff754' }, '1.52')).toEqual({ text: '1.0.0-96ff754, for 1.52', warn: false })
+    expect(jarvisLabel({ kind: 'jarvis', target: '1.48', version: null }, '1.52')).toEqual({ text: 'Installed, for 1.48, client is 1.52', warn: true })
+    expect(jarvisLabel({ kind: 'jarvis', target: '1.48', version: null }, null).warn).toBe(false)
+    expect(jarvisLabel({ kind: 'jarvis', target: null, version: null }, '1.52')).toEqual({ text: 'Installed', warn: false })
   })
 })
 
