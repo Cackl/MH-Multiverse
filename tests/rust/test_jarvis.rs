@@ -154,3 +154,22 @@ fn a_release_zip_installs_the_build_for_the_client() {
     install(exe.to_str().unwrap(), "1.48", &src).unwrap();
     assert_eq!(fs::read(dir.path().join("dinput8.dll")).unwrap(), jarvis_dll("1.48.0.1712"));
 }
+
+#[test]
+fn a_remote_pak_must_be_in_the_client_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("UnrealEngine3/Binaries/Win64");
+    let game = dir.path().join("Data/Game");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&game).unwrap();
+    // What marks a folder as the client's Data/Game.
+    fs::write(game.join("Calligraphy.sip"), b"").unwrap();
+    fs::write(game.join("mu_cdata.sip"), b"").unwrap();
+    let exe = bin.join("MarvelHeroesOmega.exe");
+    let exe = exe.to_str().unwrap();
+
+    assert!(check_client_pak(exe, "test.sip").unwrap_err().contains("No patch pak named 'test.sip'"));
+    fs::write(game.join("test.sip"), b"pak").unwrap();
+    assert_eq!(check_client_pak(exe, "test.sip"), Ok(()));
+    assert!(check_client_pak(exe, "../Game/test.sip").is_err());
+}

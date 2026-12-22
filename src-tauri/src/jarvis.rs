@@ -159,6 +159,22 @@ pub(crate) fn check_pak_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A usable name, and a file by that name in the client's Data/Game.
+fn check_client_pak(game_exe: &str, name: &str) -> Result<(), String> {
+    check_pak_name(name)?;
+    let dir = crate::game_data::client_game_dir(game_exe).ok_or("Cannot find the client's Data/Game folder.")?;
+    if !dir.join(name).is_file() {
+        return Err(format!("No patch pak named '{name}' found in {}.", dir.display()));
+    }
+    Ok(())
+}
+
+/// Run when a remote profile is saved, so a missing pak shows there and not first at launch.
+#[tauri::command]
+pub fn check_patch_pak(game_exe: String, name: String) -> Result<(), String> {
+    check_client_pak(&game_exe, &name)
+}
+
 /// The client's copy of a local server's patch.sip. One per linked version, so versions that
 /// share a client folder keep their own.
 fn local_pak_name(linked_id: &str) -> String {
@@ -227,11 +243,7 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
     if !server.is_local {
         // Only the first is used until Jarvis can load more than one. Without Jarvis nothing loads it.
         let Some(name) = server.patch_paks.first().filter(|n| installed && !n.is_empty()) else { return Ok(None) };
-        check_pak_name(name)?;
-        let dir = client_game.ok_or("Cannot find the client's Data/Game folder.")?;
-        if !dir.join(name).is_file() {
-            return Err(format!("The patch pak {name} isn't in {}.", dir.display()));
-        }
+        check_client_pak(&config.game_exe, name)?;
         return Ok(Some(name.clone()));
     }
 

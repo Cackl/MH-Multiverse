@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jarvisLabel, patchPakError, withFirstPak } from '../../src/lib/jarvis'
+import { jarvisLabel, patchPakError, withFirstPak, withSip } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -16,6 +16,14 @@ describe('patchPakError', () => {
   it('matches the backend rule', () => {
     for (const ok of ['', 'patch.sip', 'Tahiti.SIP', 'my-server_2.sip']) expect(patchPakError(ok)).toBe('')
     for (const bad of ['.sip', 'patch', 'my patch.sip', 'patches/x.sip', '..\\x.sip', 'patch.sip.zip']) expect(patchPakError(bad)).not.toBe('')
+  })
+})
+
+describe('withSip', () => {
+  it('adds .sip only when missing', () => {
+    expect(withSip(' patch ')).toBe('patch.sip')
+    expect(withSip('Tahiti.SIP')).toBe('Tahiti.SIP')
+    expect(withSip('')).toBe('')
   })
 })
 

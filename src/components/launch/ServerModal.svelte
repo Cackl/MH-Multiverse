@@ -7,7 +7,7 @@
   import Dropdown from '../Dropdown.svelte'
   import BackupPicker from './BackupPicker.svelte'
   import { parsePastedHost } from '../../lib/pastedHost'
-  import { patchPakError, withFirstPak, type JarvisStatus } from '../../lib/jarvis'
+  import { patchPakError, withFirstPak, withSip, type JarvisStatus } from '../../lib/jarvis'
 
   export let server: Server | null = null
   export let initialTab: 'remote' | 'local' | null = null
@@ -83,7 +83,7 @@
 
     if (!name) { error = 'Name is required.'; return }
     if (!isLocal && !host) { error = 'Host is required for remote servers.'; return }
-    patchPak = patchPak.trim()
+    patchPak = withSip(patchPak)
     if (!isLocal && patchPakError(patchPak)) { error = patchPakError(patchPak); return }
     if (!isEdit && !password) { error = 'Password is required for a new server.'; return }
     const dup = sameAccountAs(email, isLocal, host, linkedId, $appConfig.servers)
@@ -97,6 +97,10 @@
     acctWarning = ''
 
     try {
+      // Only while the field shows, so a profile can still be saved after Jarvis is removed.
+      if (!isLocal && jarvisInstalled && patchPak) {
+        await invoke('check_patch_pak', { gameExe: profileGameExe, name: patchPak })
+      }
       // A blank password in edit mode keeps the saved one, so there is nothing to sync.
       if (canManageAccount && password && account !== 'skip') {
         acctMsg = 'Checking the account...'

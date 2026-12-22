@@ -14,6 +14,12 @@ export function jarvisLabel(s: JarvisStatus, client: string | null): { text: str
   return { text: `${name}, for ${s.target}`, warn: false }
 }
 
+/** Adds .sip to a typed patch pak name that lacks it. */
+export function withSip(name: string): string {
+  const n = name.trim()
+  return !n || /\.sip$/i.test(n) ? n : `${n}.sip`
+}
+
 /** Same rule as `check_pak_name` in jarvis.rs: a .sip file name, no spaces or folders. '' is fine. */
 export function patchPakError(name: string): string {
   if (!name) return ''

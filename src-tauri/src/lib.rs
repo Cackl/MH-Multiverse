@@ -194,6 +194,7 @@ pub fn run() {
             jarvis::jarvis_status,
             jarvis::install_jarvis,
             jarvis::remove_jarvis,
+            jarvis::check_patch_pak,
             config::set_console_presets,
             config::set_advanced_data,
             config::set_apache_auto_start,
