@@ -2,6 +2,7 @@ mod calligraphy;
 mod config;
 mod events;
 mod game_data;
+mod jarvis;
 mod ini;
 mod launcher;
 mod server;
@@ -190,6 +191,9 @@ pub fn run() {
             versions::detect_client_version,
             game_data::missing_game_data,
             game_data::copy_game_data,
+            jarvis::jarvis_status,
+            jarvis::install_jarvis,
+            jarvis::remove_jarvis,
             config::set_console_presets,
             config::set_advanced_data,
             config::set_apache_auto_start,

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import { open } from '@tauri-apps/plugin-dialog'
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { versionMatch } from '../../lib/versionCaps'
   import { newLinked, serverFolder, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
+  import { jarvisLabel, type JarvisStatus } from '../../lib/jarvis'
   import IntegrationCard, { openCard } from './integrations/IntegrationCard.svelte'
   import Dropdown from '../Dropdown.svelte'
 
@@ -33,6 +35,44 @@
     const s = detected[l.server_exe] ?? null
     const known = (!l.game_exe || l.game_exe in detected) && (!l.server_exe || l.server_exe in detected)
     return { client: c, server: s, match: versionMatch(c, s), found: c ?? s, known }
+  }
+
+  // Jarvis by client exe path.
+  let jarvis: Record<string, JarvisStatus> = {}
+  async function readJarvis(gameExe: string) {
+    if (!gameExe) return
+    const s = await invoke<JarvisStatus>('jarvis_status', { gameExe }).catch(() => null)
+    if (s) jarvis = { ...jarvis, [gameExe]: s }
+  }
+  $: for (const l of $appConfig.linked) if (!(l.game_exe in jarvis)) readJarvis(l.game_exe)
+
+  async function installJarvis(l: LinkedInstall) {
+    const dll = await open({ filters: [{ name: 'Jarvis', extensions: ['dll'] }], multiple: false })
+    if (typeof dll !== 'string') return
+    error = ''
+    try {
+      const s = await invoke<JarvisStatus>('install_jarvis', { gameExe: l.game_exe, dll })
+      jarvis = { ...jarvis, [l.game_exe]: s }
+    } catch (e) {
+      error = String(e)
+      errorId = l.id
+    }
+  }
+
+  async function removeJarvis(l: LinkedInstall) {
+    if (!await askConfirm({
+      title: 'Remove Jarvis?',
+      message: 'Deletes dinput8.dll from the client folder. Servers that require Jarvis will turn this client away.',
+      okLabel: 'Remove', cancelLabel: 'Keep it',
+    })) return
+    error = ''
+    try {
+      await invoke('remove_jarvis', { gameExe: l.game_exe })
+      jarvis = { ...jarvis, [l.game_exe]: { kind: 'none' } }
+    } catch (e) {
+      error = String(e)
+      errorId = l.id
+    }
   }
 
   async function save(l: LinkedInstall) {
@@ -138,6 +178,22 @@
       {/if}
       <span></span>
 
+      {#if l.game_exe && jarvis[l.game_exe]}
+        {@const js = jarvis[l.game_exe]}
+        {@const jl = jarvisLabel(js, i.client)}
+        <span class="field-label">Jarvis</span>
+        <span class="lv-value" class:warn={jl.warn}>{jl.text}</span>
+        {#if locked || js.kind === 'other'}
+          <span></span>
+        {:else}
+          <div class="lv-actions">
+            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l)}
+              use:tip={'Copies a Jarvis dinput8.dll you pick into the client folder.'}>{js.kind === 'jarvis' ? 'Replace' : 'Install'}</button>
+            {#if js.kind === 'jarvis'}<button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Remove</button>{/if}
+          </div>
+        {/if}
+      {/if}
+
       <span class="field-label">Custom</span>
       <label class="check-row">
         <input type="checkbox" checked={l.custom} aria-label="Custom"
@@ -179,6 +235,7 @@
   .lv-edit .field-label { margin-bottom: 0; }
   .lv-name-input { font-family: var(--font-body); }
   .lv-select { justify-self: start; }
+  .lv-actions { display: flex; gap: 6px; }
   .lv-edit .lv-error { grid-column: 1 / -1; }
   .lv-error {
     font-size: 12px;

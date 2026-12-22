@@ -287,6 +287,7 @@ pub fn import_profiles(
             password_nonce,
             linked_id: String::new(),
             start_server: false,
+            patch_paks: Vec::new(),
         });
         added += 1;
     }

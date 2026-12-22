@@ -400,6 +400,8 @@ export interface Server {
   linked_id?: string
   /** Local profiles: Launch starts the server first when it isn't running. */
   start_server?: boolean
+  /** Patch pak file names for Jarvis's -patchpak. Only the first is used. Local profiles use their server's patch.sip. */
+  patch_paks?: string[]
 }
 
 export interface AppConfig {

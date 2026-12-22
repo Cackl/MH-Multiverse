@@ -135,6 +135,11 @@ pub struct Server {
     /// Local profiles: Launch starts the server first when it isn't running.
     #[serde(default)]
     pub start_server: bool,
+    /// Patch pak file names in the client's Data/Game, passed to Jarvis with -patchpak. A list so
+    /// a later version can load more than one without changing saved profiles. Jarvis loads one,
+    /// so only the first is used. Local profiles use their server's patch.sip instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patch_paks: Vec<String>,
 }
 
 /// A client and server pair the user can switch to. The active one is copied into

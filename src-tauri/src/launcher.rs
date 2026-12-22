@@ -205,7 +205,7 @@ fn use_steam(config: &crate::config::AppConfig) -> bool {
 }
 
 #[tauri::command]
-pub fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), String> {
+pub async fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), String> {
     // gameRunning is polled every few seconds, so a quick second click can get here.
     if app.state::<LaunchedGame>().get().is_some_and(|g| g.is_running()) {
         return Err("The game is already running.".into());
@@ -224,7 +224,16 @@ pub fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), Strin
         .servers
         .iter()
         .find(|s| s.id == server_id)
-        .ok_or_else(|| format!("Server not found: {server_id}"))?;
+        .ok_or_else(|| format!("Server not found: {server_id}"))?
+        .clone();
+
+    // May copy the server's patch.sip to the client, so off the async runtime.
+    let patch_pak = {
+        let (config, server) = (config.clone(), server.clone());
+        tokio::task::spawn_blocking(move || crate::jarvis::prepare(&config, &server))
+            .await
+            .map_err(|e| e.to_string())??
+    };
 
     let opts = &config.launch_options;
     let steam = use_steam(&config);
@@ -262,6 +271,10 @@ pub fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(), Strin
     if opts.custom_resolution && opts.resolution_width > 0 && opts.resolution_height > 0 {
         args.push(format!("-ResX={}", opts.resolution_width));
         args.push(format!("-ResY={}", opts.resolution_height));
+    }
+
+    if let Some(pak) = patch_pak {
+        args.push(format!("-patchpak={pak}"));
     }
 
     // Split on whitespace, so a single argument can't contain spaces.
