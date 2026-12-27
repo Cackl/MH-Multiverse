@@ -1,17 +1,13 @@
-<script context="module" lang="ts">
-  import type { JarvisRelease } from '../../lib/jarvis'
-  // One GitHub check per client per app session (unauthenticated GitHub calls are limited). Failures aren't kept.
-  const checked = new Map<string, JarvisRelease>()
-</script>
-
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { versionMatch } from '../../lib/versionCaps'
   import { newLinked, serverFolder, usedBy, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
-  import { jarvisAction, jarvisLabel, releaseNote, type JarvisStatus } from '../../lib/jarvis'
+  import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
+  import { releases, releaseErrors, checking, checkRelease, installRelease, markUninstalled } from '../../lib/jarvisRelease'
   import IntegrationCard, { openCard } from './integrations/IntegrationCard.svelte'
   import Dropdown from '../Dropdown.svelte'
 
@@ -51,26 +47,9 @@
   }
   $: for (const l of $appConfig.linked) if (!(l.game_exe in jarvis)) readJarvis(l.game_exe)
 
-  // The latest Jarvis release by client exe path. Checks only, the download is the Install or Update click.
-  let release: Record<string, JarvisRelease> = Object.fromEntries(checked)
-  let releaseError: Record<string, string> = {}
-  let checking: Record<string, boolean> = {}
-  async function checkRelease(gameExe: string) {
-    if (checking[gameExe]) return
-    checking = { ...checking, [gameExe]: true }
-    try {
-      const r = await invoke<JarvisRelease>('check_jarvis_release', { gameExe })
-      checked.set(gameExe, r)
-      release = { ...release, [gameExe]: r }
-      releaseError = { ...releaseError, [gameExe]: '' }
-    } catch (e) {
-      releaseError = { ...releaseError, [gameExe]: String(e) }
-    }
-    checking = { ...checking, [gameExe]: false }
-  }
   $: for (const l of $appConfig.linked) {
     const js = jarvis[l.game_exe]
-    if (js && js.kind !== 'other' && !(l.game_exe in release) && !(l.game_exe in releaseError)) checkRelease(l.game_exe)
+    if (js && js.kind !== 'other') checkRelease(l.game_exe)
   }
 
   let installing = ''
@@ -78,11 +57,7 @@
     error = ''
     installing = l.game_exe
     try {
-      const s = await invoke<JarvisStatus>('install_jarvis_release', { gameExe: l.game_exe, version: l.version, tag: r.tag })
-      jarvis = { ...jarvis, [l.game_exe]: s }
-      const done = { ...r, installed: r.latest, update_available: false }
-      checked.set(l.game_exe, done)
-      release = { ...release, [l.game_exe]: done }
+      jarvis = { ...jarvis, [l.game_exe]: await installRelease(l.game_exe, l.version, r) }
     } catch (e) {
       error = String(e)
       errorId = l.id
@@ -100,12 +75,7 @@
     try {
       await invoke('remove_jarvis', { gameExe: l.game_exe })
       jarvis = { ...jarvis, [l.game_exe]: { kind: 'none' } }
-      const r = release[l.game_exe]
-      if (r) {
-        const none = { ...r, installed: null, update_available: false }
-        checked.set(l.game_exe, none)
-        release = { ...release, [l.game_exe]: none }
-      }
+      markUninstalled(l.game_exe)
     } catch (e) {
       error = String(e)
       errorId = l.id
@@ -215,25 +185,31 @@
       {#if l.game_exe && jarvis[l.game_exe]}
         {@const js = jarvis[l.game_exe]}
         {@const jl = jarvisLabel(js, i.client)}
-        {@const r = release[l.game_exe] ?? null}
+        {@const r = $releases[l.game_exe] ?? null}
         {@const act = jarvisAction(js, r, i.client)}
         <span class="field-label">Jarvis</span>
-        <span class="lv-value" class:warn={jl.warn}>
-          {jl.text}{#if r && (act === 'install' || act === 'update')}. {releaseNote(r)}{:else if js.kind === 'none' && checking[l.game_exe]}. Checking github.com/Crypto137/Jarvis{:else if js.kind === 'none' && releaseError[l.game_exe]}. {releaseError[l.game_exe]}{/if}
-        </span>
+        <div class="lv-jarvis">
+          <span class="lv-value" class:warn={jl.warn}>
+            {jl.text}{#if r && (act === 'install' || act === 'update')}. {releaseNote(r)}{:else if js.kind === 'none' && $checking[l.game_exe]}. Checking github.com/Crypto137/Jarvis{:else if js.kind === 'none' && $releaseErrors[l.game_exe]}. {$releaseErrors[l.game_exe]}{/if}
+          </span>
+          {#if js.kind !== 'other'}
+            {@const url = r?.html_url ?? JARVIS_RELEASES}
+            <button class="btn btn-sm btn-outline" use:tip={url} on:click={() => openUrl(url)}>Jarvis GitHub</button>
+          {/if}
+        </div>
         {#if locked || installing === l.game_exe}
           <span class="lv-value">{installing === l.game_exe ? 'Installing' : ''}</span>
-        {:else if r && act === 'install'}
-          <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
-        {:else if r && act === 'update'}
-          <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
-        {:else if act === 'uninstall'}
-          <button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Uninstall</button>
-        {:else if js.kind === 'none' && releaseError[l.game_exe]}
-          <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe)}>Check again</button>
-        {:else}
-          <span></span>
-        {/if}
+          {:else if r && act === 'install'}
+            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
+          {:else if r && act === 'update'}
+            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
+          {:else if act === 'uninstall'}
+            <button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Uninstall</button>
+          {:else if js.kind === 'none' && $releaseErrors[l.game_exe]}
+            <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe, true)}>Check again</button>
+          {:else}
+            <span></span>
+          {/if}
       {/if}
 
       <span class="field-label">Local server</span>
@@ -286,6 +262,8 @@
   .lv-edit .field-label { margin-bottom: 0; }
   .lv-name-input { font-family: var(--font-body); }
   .lv-select { justify-self: start; }
+  .lv-jarvis { display: flex; align-items: center; gap: 10px; }
+  .lv-jarvis .lv-value { flex: 1; min-width: 0; }
   .lv-edit .lv-error { grid-column: 1 / -1; }
   .lv-error {
     font-size: 12px;

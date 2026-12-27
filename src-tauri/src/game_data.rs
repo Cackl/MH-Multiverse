@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-const FILES: [&str; 2] = ["Calligraphy.sip", "mu_cdata.sip"];
+pub(crate) const FILES: [&str; 2] = ["Calligraphy.sip", "mu_cdata.sip"];
 
 /// The files missing from a Data/Game folder.
 fn missing_in(game_dir: &Path) -> Vec<&'static str> {

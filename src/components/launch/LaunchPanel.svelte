@@ -23,6 +23,7 @@
   import { openCard } from '../settings/integrations/IntegrationCard.svelte'
   import PanelSidebar from '../PanelSidebar.svelte'
   import GetStarted from './GetStarted.svelte'
+  import ClientSetup from './ClientSetup.svelte'
 
   // An old error clears when the tab opens again, but not during a launch that remounted it.
   if (!get(launching)) launchError.set('')
@@ -278,18 +279,17 @@
             </div>
           </div>
         </div>
+
+        {#key activeServer.id}<ClientSetup server={activeServer} launchError={$launchError} />{/key}
       </div>
 
       <!-- Launch bar -->
       <div class="launch-bar">
-        {#if $launchError}
-          <div class="launch-error">{$launchError}</div>
-        {/if}
         {#if remote}
           <button class="btn btn-secondary" use:tip={homeUrl} on:click={() => openUrl(homeUrl)}>Home</button>
         {/if}
         <button class="btn btn-secondary" use:tip={dashboardUrl} on:click={() => openUrl(dashboardUrl)}>Dashboard</button>
-        {#if switchTo && !$launchError}
+        {#if switchTo}
           <span class="switch-note" class:warn={$serverRunning} use:tip={switchTo.name}>
             {$serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
           </span>

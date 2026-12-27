@@ -14,20 +14,6 @@ export function jarvisLabel(s: JarvisStatus, client: string | null): { text: str
   return { text: `${name}, for ${s.target}`, warn: false }
 }
 
-/** Adds .sip to a typed patch pak name that lacks it. */
-export function withSip(name: string): string {
-  const n = name.trim()
-  return !n || /\.sip$/i.test(n) ? n : `${n}.sip`
-}
-
-/** Same rule as `check_pak_name` in jarvis.rs: a .sip file name, no spaces or folders. '' is fine. */
-export function patchPakError(name: string): string {
-  if (!name) return ''
-  if (/[\s/\\]/.test(name)) return "The patch pak name can't have spaces or folders."
-  if (!/^.+\.sip$/i.test(name)) return 'The patch pak name must be a .sip file name.'
-  return ''
-}
-
 /** The saved list with the first entry set to `first`. Later entries are kept for a version that loads more than one. */
 export function withFirstPak(saved: string[] | undefined, first: string): string[] {
   const rest = (saved ?? []).slice(1)
@@ -58,3 +44,20 @@ export function releaseNote(r: JarvisRelease): string {
   const size = r.size >= 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.ceil(r.size / 1e3)} KB`
   return `${r.latest} is on github.com/Crypto137/Jarvis (${size})`
 }
+
+/** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */
+export const ADD_PAK = 'add-file'
+
+/** None, the paks in the game's Data/Game, the saved pak if it has gone missing, then Add a file. */
+export function pakOptions(paks: string[], saved: string): { value: string, label: string }[] {
+  const missing = saved && !paks.some(p => p === saved) ? [{ value: saved, label: `${saved} (not found)` }] : []
+  return [
+    { value: '', label: 'None' },
+    ...paks.map(p => ({ value: p, label: p })),
+    ...missing,
+    { value: ADD_PAK, label: 'Add a file...' },
+  ]
+}
+
+/** Jarvis's releases page, for the GitHub button before a release has been checked. */
+export const JARVIS_RELEASES = 'https://github.com/Crypto137/Jarvis/releases'

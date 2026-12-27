@@ -173,3 +173,38 @@ fn a_remote_pak_must_be_in_the_client_folder() {
     assert_eq!(check_client_pak(exe, "test.sip"), Ok(()));
     assert!(check_client_pak(exe, "../Game/test.sip").is_err());
 }
+
+#[test]
+fn the_pak_list_leaves_out_stock_paks_and_our_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    for n in ["Calligraphy.sip", "mu_cdata.sip", "multiverse-abc.sip", "tahiti.sip", "B.SIP", "a b.sip", "notes.txt"] {
+        fs::write(dir.path().join(n), b"").unwrap();
+    }
+    fs::create_dir(dir.path().join("folder.sip")).unwrap();
+    assert_eq!(patch_paks_in(dir.path()), ["B.SIP", "tahiti.sip"]);
+}
+
+#[test]
+fn add_pak_copies_only_a_real_pak_under_a_usable_name() {
+    let src = tempfile::tempdir().unwrap();
+    let game = tempfile::tempdir().unwrap();
+    let pak = |name: &str, bytes: &[u8]| {
+        let p = src.path().join(name);
+        fs::write(&p, bytes).unwrap();
+        p
+    };
+    let real = [&crate::calligraphy::PAK_SIGNATURE.to_le_bytes()[..], b"rest"].concat();
+
+    assert_eq!(add_pak(game.path(), &pak("tahiti.sip", &real)).unwrap(), "tahiti.sip");
+    assert_eq!(fs::read(game.path().join("tahiti.sip")).unwrap(), real);
+    // Replacing is allowed (the UI asks first), and adding the file already there is a no-op.
+    assert!(add_pak(game.path(), &pak("tahiti.sip", &[&real[..], b"v2"].concat())).is_ok());
+    assert!(add_pak(game.path(), &game.path().join("tahiti.sip")).is_ok());
+    assert!(fs::read(game.path().join("tahiti.sip")).unwrap().ends_with(b"v2"));
+
+    assert!(add_pak(game.path(), &pak("fake.sip", b"MZ not a pak")).unwrap_err().contains("isn't a game pak"));
+    assert!(add_pak(game.path(), &pak("Calligraphy.sip", &real)).is_err());
+    assert!(add_pak(game.path(), &pak("multiverse-x.sip", &real)).is_err());
+    assert!(add_pak(game.path(), &pak("my pak.sip", &real)).is_err());
+    assert!(!game.path().join("fake.sip").exists());
+}

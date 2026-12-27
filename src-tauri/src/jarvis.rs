@@ -167,10 +167,64 @@ fn check_client_pak(game_exe: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Run when a remote profile is saved, so a missing pak shows there and not first at launch.
+/// Paks a player can pick for a server: the .sip files in the client's Data/Game that aren't the
+/// stock paks or our `multiverse-` copies, and have a name Jarvis can load.
+fn patch_paks_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| user_pak_name(n).is_ok())
+        .collect();
+    names.sort_by_key(|n| n.to_ascii_lowercase());
+    names
+}
+
+/// A pak name the player may add or pick: loadable, and not a stock pak or one of our copies.
+fn user_pak_name(name: &str) -> Result<(), String> {
+    check_pak_name(name)?;
+    if crate::game_data::FILES.iter().any(|f| f.eq_ignore_ascii_case(name)) {
+        return Err(format!("{name} is one of the game's own paks."));
+    }
+    if name.to_ascii_lowercase().starts_with("multiverse-") {
+        return Err(format!("{name} is a copy Multiverse makes for local servers."));
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn check_patch_pak(game_exe: String, name: String) -> Result<(), String> {
-    check_client_pak(&game_exe, &name)
+pub fn list_patch_paks(game_exe: String) -> Vec<String> {
+    crate::game_data::client_game_dir(&game_exe).map(|d| patch_paks_in(&d)).unwrap_or_default()
+}
+
+/// Copies a pak the player picked into the client's Data/Game under its own name, replacing one
+/// by that name (the UI asks first). Returns the name. Refuses a file that doesn't start like a pak.
+#[tauri::command]
+pub fn add_patch_pak(game_exe: String, file: String) -> Result<String, String> {
+    let dir = crate::game_data::client_game_dir(&game_exe).ok_or("Cannot find the client's Data/Game folder.")?;
+    add_pak(&dir, Path::new(&file))
+}
+
+fn add_pak(dir: &Path, src: &Path) -> Result<String, String> {
+    let name = src.file_name().and_then(|n| n.to_str()).ok_or("That file has no usable name.")?.to_string();
+    user_pak_name(&name)?;
+    let mut sig = [0u8; 4];
+    std::fs::File::open(src).and_then(|mut f| f.read_exact(&mut sig)).map_err(|e| format!("Cannot read {name}: {e}"))?;
+    if u32::from_le_bytes(sig) != crate::calligraphy::PAK_SIGNATURE {
+        return Err(format!("{name} isn't a game pak."));
+    }
+    let dst = dir.join(&name);
+    if std::fs::canonicalize(src).ok().is_some_and(|s| std::fs::canonicalize(&dst).ok() == Some(s)) {
+        return Ok(name);
+    }
+    let part = dir.join(format!("{name}.part"));
+    std::fs::copy(src, &part).and_then(|_| std::fs::rename(&part, &dst)).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("Cannot copy {name} to the game's Data/Game folder: {e}")
+    })?;
+    Ok(name)
 }
 
 /// The client's copy of a local server's patch.sip. One per linked version, so versions that
@@ -204,15 +258,19 @@ fn sync_local_pak(server_game: &Path, client_game: &Path, name: &str) -> Result<
 
 // ── Login checks ─────────────────────────────────────────────────────────────
 
-/// Why this client would be turned away by a server that requires Jarvis, or None.
+/// The Launch error for a client a server that requires Jarvis would turn away, or None.
+const NEEDS_JARVIS: &str = "This server only lets in clients running Jarvis.";
+
 fn jarvis_problem(jarvis: &DllStatus, client: Option<&str>, force_32bit: bool) -> Option<String> {
     match jarvis {
-        DllStatus::None => Some("Install it in Settings under Game installs.".into()),
-        DllStatus::Other => Some("The dinput8.dll in the client folder isn't Jarvis.".into()),
+        DllStatus::None => Some(format!("{NEEDS_JARVIS} Install it in Settings under Game installs.")),
+        DllStatus::Other => Some(format!("{NEEDS_JARVIS} The dinput8.dll in the client folder isn't Jarvis.")),
         DllStatus::Jarvis { target: Some(t), .. } if client.is_some_and(|c| c != *t) => {
-            Some(format!("The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
+            Some(format!("{NEEDS_JARVIS} The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
         }
-        _ if force_32bit => Some("Jarvis only loads in the 64-bit client. Turn off Force 32-bit client in Settings.".into()),
+        _ if force_32bit => Some(
+            "This server only lets in clients running Jarvis, which only loads in the 64-bit client. Turn off Force 32-bit client in Settings.".into(),
+        ),
         _ => None,
     }
 }
@@ -264,7 +322,7 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
     }
     let client = crate::versions::client_version(&config.game_exe);
     if let Some(why) = jarvis_problem(&jarvis, client, config.launch_options.force_32bit) {
-        return Err(format!("This server only lets in clients running Jarvis. {why}"));
+        return Err(why);
     }
     if let Some(why) = version_problem(&jarvis, &versions) {
         return Err(format!("This server only lets in certain Jarvis versions (AllowedJarvisVersions). {why}"));

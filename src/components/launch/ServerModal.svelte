@@ -7,7 +7,6 @@
   import Dropdown from '../Dropdown.svelte'
   import BackupPicker from './BackupPicker.svelte'
   import { parsePastedHost } from '../../lib/pastedHost'
-  import { patchPakError, withFirstPak, withSip, type JarvisStatus } from '../../lib/jarvis'
 
   export let server: Server | null = null
   export let initialTab: 'remote' | 'local' | null = null
@@ -65,13 +64,6 @@
   // Account checks, commands and backups go to the active version's server.
   $: pairedName = (linkedId && linkedId !== activeId && $appConfig.linked.find(l => l.id === linkedId)?.name) || ''
 
-  // Patch pak: remote profiles only, shown when Jarvis is installed in the client this profile plays on.
-  let patchPak = server?.patch_paks?.[0] ?? ''
-  let jarvisInstalled = false
-  $: profileGameExe = (linkedId && $appConfig.linked.find(l => l.id === linkedId)?.game_exe) || $appConfig.game_exe
-  $: invoke<JarvisStatus>('jarvis_status', { gameExe: profileGameExe })
-    .then(s => { jarvisInstalled = s.kind === 'jarvis' }, () => { jarvisInstalled = false })
-
   // `account`: 'sync' makes the server account match first (Local, Account.db servers only),
   // 'overwrite' also sets the password on an existing account, 'skip' saves the profile as is.
   async function save(account: 'sync' | 'overwrite' | 'skip' = 'sync') {
@@ -83,8 +75,6 @@
 
     if (!name) { error = 'Name is required.'; return }
     if (!isLocal && !host) { error = 'Host is required for remote servers.'; return }
-    patchPak = withSip(patchPak)
-    if (!isLocal && patchPakError(patchPak)) { error = patchPakError(patchPak); return }
     if (!isEdit && !password) { error = 'Password is required for a new server.'; return }
     const dup = sameAccountAs(email, isLocal, host, linkedId, $appConfig.servers)
     if (dup) { error = sameAccountText(dup); return }
@@ -97,10 +87,6 @@
     acctWarning = ''
 
     try {
-      // Only while the field shows, so a profile can still be saved after Jarvis is removed.
-      if (!isLocal && jarvisInstalled && patchPak) {
-        await invoke('check_patch_pak', { gameExe: profileGameExe, name: patchPak })
-      }
       // A blank password in edit mode keeps the saved one, so there is nothing to sync.
       if (canManageAccount && password && account !== 'skip') {
         acctMsg = 'Checking the account...'
@@ -128,7 +114,7 @@
         use_https: useHttps,
         linked_id: linkedId,
         start_server: isLocal && startServer,
-        patch_paks: isLocal ? server?.patch_paks ?? [] : withFirstPak(server?.patch_paks, patchPak),
+        patch_paks: server?.patch_paks ?? [],
       }
       await upsertServer(entry, password)
       if (acctWarning) { acctMsg = ''; return }
@@ -700,20 +686,6 @@
               >?</button>
             </div>
             <Dropdown id="modal-version" label="Version" value={linkedId} options={versionOptions} onChange={v => linkedId = v} --dd-width="100%" />
-          </div>
-        {/if}
-        {#if !isLocal && jarvisInstalled}
-          <div class="form-group">
-            <div class="label-row">
-              <label class="field-label" for="modal-patch-pak">Patch pak</label>
-              <button
-                class="info-btn"
-                type="button"
-                use:tip={"A .sip file in the client's Data/Game folder, for servers that ask for one. Jarvis loads it over the game's own data. Leave empty for none."}
-                tabindex="-1"
-              >?</button>
-            </div>
-            <input id="modal-patch-pak" type="text" bind:value={patchPak} placeholder="e.g. server.sip" spellcheck="false">
           </div>
         {/if}
         {#if isLocal && hasServerExe}
