@@ -26,18 +26,18 @@ fn install_and_remove_never_touch_a_dll_that_isnt_jarvis() {
     let dll = dir.path().join("dinput8.dll");
 
     fs::write(&src, b"not jarvis").unwrap();
-    assert!(install(exe, "1.48", &src).is_err());
+    assert!(install(exe, "1.48", fs::read(&src).unwrap()).is_err());
     assert!(!dll.exists());
 
     fs::write(&src, jarvis_dll("1.48.0.1712")).unwrap();
-    assert_eq!(install(exe, "1.48", &src).unwrap(), DllStatus::Jarvis { target: Some("1.48"), version: None });
+    assert_eq!(install(exe, "1.48", fs::read(&src).unwrap()).unwrap(), DllStatus::Jarvis { target: Some("1.48"), version: None });
     assert_eq!(status(exe), DllStatus::Jarvis { target: Some("1.48"), version: None });
     remove(exe).unwrap();
     assert!(!dll.exists());
     remove(exe).unwrap();
 
     fs::write(&dll, b"someone else's wrapper").unwrap();
-    assert!(install(exe, "1.48", &src).is_err());
+    assert!(install(exe, "1.48", fs::read(&src).unwrap()).is_err());
     assert!(remove(exe).is_err());
     assert_eq!(fs::read(&dll).unwrap(), b"someone else's wrapper");
 }
@@ -151,7 +151,7 @@ fn a_release_zip_installs_the_build_for_the_client() {
     let exe = dir.path().join("MarvelHeroesOmega.exe");
     let src = dir.path().join("Jarvis.zip");
     fs::write(&src, &zip).unwrap();
-    install(exe.to_str().unwrap(), "1.48", &src).unwrap();
+    install(exe.to_str().unwrap(), "1.48", zip.clone()).unwrap();
     assert_eq!(fs::read(dir.path().join("dinput8.dll")).unwrap(), jarvis_dll("1.48.0.1712"));
 }
 

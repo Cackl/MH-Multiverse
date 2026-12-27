@@ -77,8 +77,14 @@ pub fn jarvis_status(game_exe: String) -> DllStatus {
 /// own can't be detected.
 #[tauri::command]
 pub fn install_jarvis(game_exe: String, version: String, file: String) -> Result<DllStatus, String> {
-    let client = crate::versions::client_version(&game_exe).unwrap_or(&version);
-    install(&game_exe, client, Path::new(&file))
+    let bytes = std::fs::read(&file).map_err(|e| format!("Cannot read {file}: {e}"))?;
+    install_bytes(&game_exe, &version, bytes)
+}
+
+/// `bytes` is a Jarvis dll or its release zip, from a file or a verified download.
+pub(crate) fn install_bytes(game_exe: &str, version: &str, bytes: Vec<u8>) -> Result<DllStatus, String> {
+    let client = crate::versions::client_version(game_exe).unwrap_or(version);
+    install(game_exe, client, bytes)
 }
 
 #[tauri::command]
@@ -113,11 +119,10 @@ fn dll_from_zip(zip: &[u8], client: &str) -> Result<Vec<u8>, String> {
     Err(if any { format!("That zip has no Jarvis build for {client}.") } else { "That zip has no Jarvis build in it.".into() })
 }
 
-fn install(game_exe: &str, client: &str, src: &Path) -> Result<DllStatus, String> {
+fn install(game_exe: &str, client: &str, mut bytes: Vec<u8>) -> Result<DllStatus, String> {
     if game_exe.is_empty() {
         return Err("Set the client first.".into());
     }
-    let mut bytes = std::fs::read(src).map_err(|e| format!("Cannot read {}: {e}", src.display()))?;
     if bytes.starts_with(b"PK\x03\x04") {
         bytes = dll_from_zip(&bytes, client)?;
     }
