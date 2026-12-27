@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jarvisLabel, patchPakError, withFirstPak, withSip } from '../../src/lib/jarvis'
+import { jarvisAction, jarvisLabel, patchPakError, releaseNote, withFirstPak, withSip, type JarvisRelease } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -33,5 +33,23 @@ describe('withFirstPak', () => {
     expect(withFirstPak(undefined, '')).toEqual([])
     expect(withFirstPak(['old.sip', 'b.sip'], 'a.sip')).toEqual(['a.sip', 'b.sip'])
     expect(withFirstPak(['old.sip'], '')).toEqual([])
+  })
+})
+
+describe('jarvisAction', () => {
+  const r: JarvisRelease = { tag: '1.1.0', latest: '1.1.0', installed: '1.0.0', update_available: true, size: 1_234_567, html_url: '' }
+  const j52 = { kind: 'jarvis', target: '1.52', version: '1.0.0-96ff754' } as const
+  it('offers one button, naming a release only once it is known', () => {
+    expect(jarvisAction({ kind: 'other' }, r, '1.52')).toBe(null)
+    expect(jarvisAction({ kind: 'none' }, null, '1.52')).toBe(null)
+    expect(jarvisAction({ kind: 'none' }, r, '1.52')).toBe('install')
+    expect(jarvisAction(j52, r, '1.52')).toBe('update')
+    expect(jarvisAction(j52, { ...r, update_available: false }, '1.52')).toBe('uninstall')
+    expect(jarvisAction(j52, null, '1.52')).toBe('uninstall')
+    expect(jarvisAction(j52, { ...r, update_available: false }, '1.48')).toBe('install')
+  })
+  it('names the site and size', () => {
+    expect(releaseNote(r)).toBe('1.1.0 is on github.com/Crypto137/Jarvis (1.2 MB)')
+    expect(releaseNote({ ...r, size: 812_001 })).toBe('1.1.0 is on github.com/Crypto137/Jarvis (813 KB)')
   })
 })

@@ -496,7 +496,7 @@ fn installed_jarvis(game_exe: &str) -> Option<String> {
 }
 
 /// The latest Jarvis release on Crypto137's GitHub, and whether it's newer than the one in this
-/// client. Installs nothing. Only runs on a button press (unauthenticated GitHub calls are limited).
+/// client. Installs nothing. Settings > Game installs checks once per client per app session (unauthenticated GitHub calls are limited).
 #[tauri::command]
 pub async fn check_jarvis_release(game_exe: String) -> Result<JarvisReleaseInfo, String> {
     let release: GhRelease =

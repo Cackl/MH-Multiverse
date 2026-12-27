@@ -33,3 +33,28 @@ export function withFirstPak(saved: string[] | undefined, first: string): string
   const rest = (saved ?? []).slice(1)
   return first ? [first, ...rest] : rest
 }
+
+/** What `check_jarvis_release` returns: the latest release on github.com/Crypto137/Jarvis. */
+export interface JarvisRelease {
+  tag: string
+  latest: string
+  installed: string | null
+  update_available: boolean
+  size: number
+  html_url: string
+}
+
+/** The one Jarvis button on a game install. Install and Update need the release, so the button can name it.
+ *  A Jarvis for another client build gets Install, which puts in the build for this client. */
+export function jarvisAction(s: JarvisStatus, r: JarvisRelease | null, client: string | null): 'install' | 'update' | 'uninstall' | null {
+  if (s.kind === 'other') return null
+  if (s.kind === 'none') return r ? 'install' : null
+  if (r && s.target && client && s.target !== client) return 'install'
+  return r?.update_available ? 'update' : 'uninstall'
+}
+
+/** Where a download comes from and how big it is, for the Jarvis row. */
+export function releaseNote(r: JarvisRelease): string {
+  const size = r.size >= 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.ceil(r.size / 1e3)} KB`
+  return `${r.latest} is on github.com/Crypto137/Jarvis (${size})`
+}

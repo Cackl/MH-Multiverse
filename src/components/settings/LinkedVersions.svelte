@@ -1,12 +1,17 @@
+<script context="module" lang="ts">
+  import type { JarvisRelease } from '../../lib/jarvis'
+  // One GitHub check per client per app session (unauthenticated GitHub calls are limited). Failures aren't kept.
+  const checked = new Map<string, JarvisRelease>()
+</script>
+
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { open } from '@tauri-apps/plugin-dialog'
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { versionMatch } from '../../lib/versionCaps'
-  import { newLinked, serverFolder, withExes } from '../../lib/linkedVersions'
+  import { newLinked, serverFolder, usedBy, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
-  import { jarvisLabel, type JarvisStatus } from '../../lib/jarvis'
+  import { jarvisAction, jarvisLabel, releaseNote, type JarvisStatus } from '../../lib/jarvis'
   import IntegrationCard, { openCard } from './integrations/IntegrationCard.svelte'
   import Dropdown from '../Dropdown.svelte'
 
@@ -46,29 +51,61 @@
   }
   $: for (const l of $appConfig.linked) if (!(l.game_exe in jarvis)) readJarvis(l.game_exe)
 
-  async function installJarvis(l: LinkedInstall) {
-    const file = await open({ filters: [{ name: 'Jarvis zip or dll', extensions: ['zip', 'dll'] }], multiple: false })
-    if (typeof file !== 'string') return
-    error = ''
+  // The latest Jarvis release by client exe path. Checks only, the download is the Install or Update click.
+  let release: Record<string, JarvisRelease> = Object.fromEntries(checked)
+  let releaseError: Record<string, string> = {}
+  let checking: Record<string, boolean> = {}
+  async function checkRelease(gameExe: string) {
+    if (checking[gameExe]) return
+    checking = { ...checking, [gameExe]: true }
     try {
-      const s = await invoke<JarvisStatus>('install_jarvis', { gameExe: l.game_exe, version: l.version, file })
+      const r = await invoke<JarvisRelease>('check_jarvis_release', { gameExe })
+      checked.set(gameExe, r)
+      release = { ...release, [gameExe]: r }
+      releaseError = { ...releaseError, [gameExe]: '' }
+    } catch (e) {
+      releaseError = { ...releaseError, [gameExe]: String(e) }
+    }
+    checking = { ...checking, [gameExe]: false }
+  }
+  $: for (const l of $appConfig.linked) {
+    const js = jarvis[l.game_exe]
+    if (js && js.kind !== 'other' && !(l.game_exe in release) && !(l.game_exe in releaseError)) checkRelease(l.game_exe)
+  }
+
+  let installing = ''
+  async function installJarvis(l: LinkedInstall, r: JarvisRelease) {
+    error = ''
+    installing = l.game_exe
+    try {
+      const s = await invoke<JarvisStatus>('install_jarvis_release', { gameExe: l.game_exe, version: l.version, tag: r.tag })
       jarvis = { ...jarvis, [l.game_exe]: s }
+      const done = { ...r, installed: r.latest, update_available: false }
+      checked.set(l.game_exe, done)
+      release = { ...release, [l.game_exe]: done }
     } catch (e) {
       error = String(e)
       errorId = l.id
     }
+    installing = ''
   }
 
   async function removeJarvis(l: LinkedInstall) {
     if (!await askConfirm({
-      title: 'Remove Jarvis?',
-      message: 'Moves dinput8.dll from the client folder to the Recycle Bin. Servers that require Jarvis will turn this client away.',
-      okLabel: 'Remove', cancelLabel: 'Keep it',
+      title: 'Uninstall Jarvis?',
+      message: 'Moves dinput8.dll from the game folder to the Recycle Bin. Servers that require Jarvis will turn this game away.',
+      okLabel: 'Uninstall', cancelLabel: 'Keep it',
     })) return
     error = ''
     try {
       await invoke('remove_jarvis', { gameExe: l.game_exe })
       jarvis = { ...jarvis, [l.game_exe]: { kind: 'none' } }
+      const r = release[l.game_exe]
+      if (r) {
+        const none = { ...r, installed: null, update_available: false }
+        checked.set(l.game_exe, none)
+        release = { ...release, [l.game_exe]: none }
+      }
     } catch (e) {
       error = String(e)
       errorId = l.id
@@ -110,8 +147,8 @@
 
   async function remove(l: LinkedInstall) {
     if (!await askConfirm({
-      title: `Remove ${l.name || 'this version'}?`,
-      message: 'Its client and server files stay where they are.',
+      title: `Remove ${l.name || 'this install'}?`,
+      message: 'Its game and server files stay where they are.',
       okLabel: 'Remove', cancelLabel: 'Keep it',
     })) return
     error = ''
@@ -125,8 +162,8 @@
 </script>
 
 <div class="lv-head subsection-title">
-  <span>Linked versions</span>
-  <button class="btn btn-sm btn-outline" on:click={add}>Add version</button>
+  <span>Game installs</span>
+  <button class="btn btn-sm btn-outline" on:click={add}>Add game folder</button>
 </div>
 
 {#if error && !$appConfig.linked.some(l => l.id === errorId)}
@@ -138,6 +175,7 @@
   {@const active = l.id === $appConfig.active_linked_id}
   <!-- New exes on the active version are a switch, which is refused while the server, game or an update runs. -->
   {@const locked = active && !!$switchBlocked}
+  {@const users = usedBy(l, $appConfig.servers, $appConfig.active_linked_id)}
   <IntegrationCard id={`linked-${l.id}`} title={l.name || 'Unnamed'} subtitle={serverFolder(l.server_exe) || 'No server'}>
     <svelte:fragment slot="actions">
       {#if l.custom}<span class="tag">Experimental</span>{/if}
@@ -157,13 +195,9 @@
         on:change={(e) => save({ ...l, name: e.currentTarget.value.trim() })} />
       <span></span>
 
-      <span class="field-label">Client</span>
+      <span class="field-label">Game</span>
       <div class="field-value path-value" use:tip={l.game_exe}>{l.game_exe || 'Not set'}</div>
       {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'game_exe')}>Browse</button>{/if}
-
-      <span class="field-label">Server</span>
-      <div class="field-value path-value" use:tip={l.server_exe}>{l.server_exe || 'Not set'}</div>
-      {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
 
       <span class="field-label">Version</span>
       {#if i.match === 'mismatch'}
@@ -181,18 +215,34 @@
       {#if l.game_exe && jarvis[l.game_exe]}
         {@const js = jarvis[l.game_exe]}
         {@const jl = jarvisLabel(js, i.client)}
+        {@const r = release[l.game_exe] ?? null}
+        {@const act = jarvisAction(js, r, i.client)}
         <span class="field-label">Jarvis</span>
-        <span class="lv-value" class:warn={jl.warn}>{jl.text}</span>
-        {#if locked || js.kind === 'other'}
-          <span></span>
+        <span class="lv-value" class:warn={jl.warn}>
+          {jl.text}{#if r && (act === 'install' || act === 'update')}. {releaseNote(r)}{:else if js.kind === 'none' && checking[l.game_exe]}. Checking github.com/Crypto137/Jarvis{:else if js.kind === 'none' && releaseError[l.game_exe]}. {releaseError[l.game_exe]}{/if}
+        </span>
+        {#if locked || installing === l.game_exe}
+          <span class="lv-value">{installing === l.game_exe ? 'Installing' : ''}</span>
+        {:else if r && act === 'install'}
+          <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
+        {:else if r && act === 'update'}
+          <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
+        {:else if act === 'uninstall'}
+          <button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Uninstall</button>
+        {:else if js.kind === 'none' && releaseError[l.game_exe]}
+          <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe)}>Check again</button>
         {:else}
-          <div class="lv-actions">
-            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l)}
-              use:tip={'Pick the Jarvis zip or a dinput8.dll. The build for this client is copied into the client folder.'}>{js.kind === 'jarvis' ? 'Replace' : 'Install'}</button>
-            {#if js.kind === 'jarvis'}<button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Remove</button>{/if}
-          </div>
+          <span></span>
         {/if}
       {/if}
+
+      <span class="field-label">Local server</span>
+      <div class="field-value path-value" use:tip={l.server_exe}>{l.server_exe || 'None'}</div>
+      {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
+
+      <span class="field-label">Used by</span>
+      <span class="lv-value">{users.length ? users.join(', ') : 'No profiles'}</span>
+      <span></span>
 
       <span class="field-label">Custom</span>
       <label class="check-row">
@@ -236,7 +286,6 @@
   .lv-edit .field-label { margin-bottom: 0; }
   .lv-name-input { font-family: var(--font-body); }
   .lv-select { justify-self: start; }
-  .lv-actions { display: flex; gap: 6px; }
   .lv-edit .lv-error { grid-column: 1 / -1; }
   .lv-error {
     font-size: 12px;

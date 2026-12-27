@@ -193,7 +193,6 @@ pub fn run() {
             game_data::missing_game_data,
             game_data::copy_game_data,
             jarvis::jarvis_status,
-            jarvis::install_jarvis,
             jarvis::remove_jarvis,
             jarvis::check_patch_pak,
             config::set_console_presets,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { newLinked, serverFolder, withExes } from '../../src/lib/linkedVersions'
-import type { LinkedInstall } from '../../src/lib/store'
+import { newLinked, serverFolder, usedBy, withExes } from '../../src/lib/linkedVersions'
+import type { LinkedInstall, Server } from '../../src/lib/store'
 
 const entry = (name: string, version: string): LinkedInstall =>
   ({ id: 'a', name, version, game_exe: 'old.exe', server_exe: 'olds.exe', custom: false, no_steam: false })
@@ -34,5 +34,15 @@ describe('newLinked', () => {
   it('keeps the current Steam setting instead of turning Steam mode on', () => {
     expect(newLinked('x', true).no_steam).toBe(true)
     expect(newLinked('x', false).no_steam).toBe(false)
+  })
+})
+
+describe('usedBy', () => {
+  it('counts profiles that follow the active install', () => {
+    const l = newLinked('a', false)
+    const s = (name: string, linked_id?: string): Server => ({ id: name, name, host: '', email: '', linked_id })
+    const servers = [s('Tahiti', 'a'), s('Follows'), s('Other', 'b'), s('Empty', '')]
+    expect(usedBy(l, servers, 'a')).toEqual(['Tahiti', 'Follows', 'Empty'])
+    expect(usedBy(l, servers, 'b')).toEqual(['Tahiti'])
   })
 })

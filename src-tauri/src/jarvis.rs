@@ -73,15 +73,8 @@ pub fn jarvis_status(game_exe: String) -> DllStatus {
     status(&game_exe)
 }
 
-/// `file` is a Jarvis dll or its release zip. `version` is the linked version's, for a client whose
-/// own can't be detected.
-#[tauri::command]
-pub fn install_jarvis(game_exe: String, version: String, file: String) -> Result<DllStatus, String> {
-    let bytes = std::fs::read(&file).map_err(|e| format!("Cannot read {file}: {e}"))?;
-    install_bytes(&game_exe, &version, bytes)
-}
-
-/// `bytes` is a Jarvis dll or its release zip, from a file or a verified download.
+/// `bytes` is a Jarvis release zip from a verified download. `version` is the linked version's, for a
+/// client whose own can't be detected.
 pub(crate) fn install_bytes(game_exe: &str, version: &str, bytes: Vec<u8>) -> Result<DllStatus, String> {
     let client = crate::versions::client_version(game_exe).unwrap_or(version);
     install(game_exe, client, bytes)
@@ -214,7 +207,7 @@ fn sync_local_pak(server_game: &Path, client_game: &Path, name: &str) -> Result<
 /// Why this client would be turned away by a server that requires Jarvis, or None.
 fn jarvis_problem(jarvis: &DllStatus, client: Option<&str>, force_32bit: bool) -> Option<String> {
     match jarvis {
-        DllStatus::None => Some("Install it in Settings under Linked versions.".into()),
+        DllStatus::None => Some("Install it in Settings under Game installs.".into()),
         DllStatus::Other => Some("The dinput8.dll in the client folder isn't Jarvis.".into()),
         DllStatus::Jarvis { target: Some(t), .. } if client.is_some_and(|c| c != *t) => {
             Some(format!("The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
