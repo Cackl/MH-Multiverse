@@ -591,3 +591,13 @@ fn install_dir_must_be_absolute_and_empty_or_new() {
     assert!(check_install_dir(tmp.path()).is_err());
     assert!(check_install_dir(&tmp.path().join("file.txt")).is_err());
 }
+
+#[test]
+fn nightly_redirects_stay_on_https_and_known_hosts() {
+    let ok = |u: &str| redirect_allowed(&reqwest::Url::parse(u).unwrap());
+    assert!(ok("https://productionresultssa32.blob.core.windows.net/actions-results/x.zip"));
+    assert!(ok("https://nightly.link/Crypto137/MHServerEmu/x.zip"));
+    assert!(!ok("http://productionresultssa32.blob.core.windows.net/x.zip"));
+    assert!(!ok("https://example.com/x.zip"));
+    assert!(!ok("https://blob.core.windows.net.example.com/x.zip"));
+}
