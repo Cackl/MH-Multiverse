@@ -46,8 +46,8 @@ The app is currently Windows-only and communicates with the server via stdin/std
 
 ---
 
-![Theme Showcase](./docs/images/theme-showcase.png)
-![Server Showcase](./docs/images/readme-four.png)
+![Theme Showcase](./docs/images/theme-showcase-1.10.0.png)
+![Server Showcase](./docs/images/readme-four-1.10.0.png)
 
 ---
 
@@ -124,8 +124,9 @@ Neither method removes your settings (like server lists). To fully clean up, als
 
 ## Planned Updates
 
+The first release of Jarvis is out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date.
+
 Some items I'm looking at next:
-- A search bar in Config to find settings across tabs
 - Console command suggestions that match the MHServerEmu version you're running
 - More plain-language help for MHServerEmu settings and friendlier editors for the remaining Data settings
 - Further fixes and polish
