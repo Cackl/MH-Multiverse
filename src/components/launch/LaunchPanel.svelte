@@ -483,8 +483,9 @@
     gap: 5px;
   }
 
-  /* The AES-256 badge makes the Password box taller than Username; a shared minimum keeps them level. */
-  .detail-fields .field-value { min-height: 36px; }
+  /* The AES-256 badge makes the Password box taller than Username. Grid cells share a height, so
+     growing each box to fill its cell keeps them level at any font scale. */
+  .detail-fields .field-value { min-height: 36px; flex: 1; }
 
   .field-empty {
     color: var(--text-3);
