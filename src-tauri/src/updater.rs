@@ -1146,8 +1146,6 @@ pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
 }
 
 /// A new server only goes into a folder that is empty or not there yet, so nothing is overwritten.
-/// `install_server` relies on this: when an install fails it deletes everything in the folder. Keep
-/// the two together, and never let a non-empty folder past this check.
 fn check_install_dir(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() {
         return Err("Pick a full folder path to install to.".into());
@@ -1159,6 +1157,27 @@ fn check_install_dir(dir: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Moves the unpacked release in `source` into `dir` and returns its MHServerEmu.exe. Nothing moves
+/// unless the server is there and built for game `version`.
+fn move_new_server(source: &Path, dir: &Path, version: &str) -> Result<PathBuf, String> {
+    // The release has the server in MHServerEmu\ with Apache24\ beside it, the layout Start Apache expects.
+    let exe = Path::new("MHServerEmu").join("MHServerEmu.exe");
+    let staged = source.join(&exe);
+    if !staged.is_file() {
+        return Err("The download has no MHServerEmu\\MHServerEmu.exe in it.".into());
+    }
+    match crate::versions::server_version(&staged.to_string_lossy()) {
+        Some(found) if found == version => {}
+        Some(found) => return Err(format!("That MHServerEmu is for game {found}, not {version}. Nothing was kept.")),
+        None => return Err("Couldn't tell which game build that MHServerEmu is for, so it wasn't kept.".into()),
+    }
+    for entry in std::fs::read_dir(source).map_err(|e| format!("Cannot read the download: {e}"))?.flatten() {
+        std::fs::rename(entry.path(), dir.join(entry.file_name()))
+            .map_err(|e| format!("Cannot move {}: {e}", entry.file_name().to_string_lossy()))?;
+    }
+    Ok(dir.join(exe))
 }
 
 /// Installs MHServerEmu release `release_tag` from Crypto137's GitHub (checked against GitHub's
@@ -1184,21 +1203,7 @@ pub async fn install_server(app: AppHandle, version: String, dir: String, releas
         tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
             extract_zip_to(&a, &z, &st)?;
             check_cancelled()?;
-            let source = detect_source_dir(&st)?;
-            for entry in std::fs::read_dir(&source).map_err(|e| format!("Cannot read the download: {e}"))?.flatten() {
-                std::fs::rename(entry.path(), d.join(entry.file_name()))
-                    .map_err(|e| format!("Cannot move {}: {e}", entry.file_name().to_string_lossy()))?;
-            }
-            // The release has the server in MHServerEmu\ with Apache24\ beside it, the layout Start Apache expects.
-            let exe = d.join("MHServerEmu").join("MHServerEmu.exe");
-            if !exe.is_file() {
-                return Err("The download has no MHServerEmu\\MHServerEmu.exe in it.".into());
-            }
-            match crate::versions::server_version(&exe.to_string_lossy()) {
-                Some(found) if found == v => Ok(exe),
-                Some(found) => Err(format!("That MHServerEmu is for game {found}, not {v}. Nothing was kept.")),
-                None => Err("Couldn't tell which game build that MHServerEmu is for, so it wasn't kept.".into()),
-            }
+            move_new_server(&detect_source_dir(&st)?, &d, &v)
         })
         .await
         .map_err(|e| format!("Install task failed: {e}"))?
@@ -1213,15 +1218,9 @@ pub async fn install_server(app: AppHandle, version: String, dir: String, releas
             Ok(exe.to_string_lossy().into_owned())
         }
         Err(e) => {
-            // check_install_dir passed above, so the folder was empty or new and everything in it now
-            // came from this install. Safe only while that check stays.
+            // Only removes an empty folder.
             if created {
-                let _ = std::fs::remove_dir_all(&dir);
-            } else if let Ok(entries) = std::fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
-                }
+                let _ = std::fs::remove_dir(&dir);
             }
             Err(e)
         }

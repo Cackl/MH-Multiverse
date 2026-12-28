@@ -593,6 +593,30 @@ fn install_dir_must_be_absolute_and_empty_or_new() {
 }
 
 #[test]
+fn a_new_server_moves_only_when_it_is_there_and_for_the_right_game() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (source, dir) = (tmp.path().join("staging"), tmp.path().join("server"));
+    fs::create_dir_all(source.join("MHServerEmu")).unwrap();
+    fs::create_dir_all(source.join("Apache24")).unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    let nothing_moved = || fs::read_dir(&dir).unwrap().next().is_none();
+
+    assert!(move_new_server(&source, &dir, "1.52").is_err(), "no exe");
+    assert!(nothing_moved());
+    fs::write(source.join("MHServerEmu/MHServerEmu.exe"), "").unwrap();
+    assert!(move_new_server(&source, &dir, "1.52").is_err(), "unknown game version");
+    assert!(nothing_moved());
+    let dll: Vec<u8> = "1.52.0.1700".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs::write(source.join("MHServerEmu/MHServerEmu.dll"), dll).unwrap();
+    assert!(move_new_server(&source, &dir, "1.48").is_err(), "another game version");
+    assert!(nothing_moved());
+
+    let exe = move_new_server(&source, &dir, "1.52").unwrap();
+    assert_eq!(exe, dir.join("MHServerEmu").join("MHServerEmu.exe"));
+    assert!(exe.is_file() && dir.join("Apache24").is_dir());
+}
+
+#[test]
 fn nightly_redirects_stay_on_https_and_known_hosts() {
     let ok = |u: &str| redirect_allowed(&reqwest::Url::parse(u).unwrap());
     assert!(ok("https://productionresultssa32.blob.core.windows.net/actions-results/x.zip"));
