@@ -451,7 +451,7 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
             return Ok(None);
         }
         if !server.manifest_url.is_empty() {
-            let name = crate::pak_manifest::saved_pak(config, server);
+            let name = crate::pak_manifest::pak_name(&server.manifest_url);
             return match check_client_pak(&config.game_exe, &name) {
                 Ok(()) => Ok(Some(name)),
                 Err(_) => Err("Download this server's patch pak before launching.".into()),

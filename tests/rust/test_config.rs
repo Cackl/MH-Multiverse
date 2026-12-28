@@ -215,27 +215,11 @@ fn removing_a_version_unpairs_its_profiles() {
         password_enc: String::new(), password_nonce: String::new(), linked_id: linked_id.into(), start_server: false,
         patch_paks: Vec::new(),
         manifest_url: String::new(),
-        manifest_pak: String::new(),
     };
     config.servers = vec![profile("p1", "a"), profile("p2", "b")];
     delete_linked_in(&mut config, "b").unwrap();
     let paired: Vec<&str> = config.servers.iter().map(|s| s.linked_id.as_str()).collect();
     assert_eq!(paired, ["a", ""]);
-}
-
-#[test]
-fn a_new_manifest_link_drops_the_saved_pak_name() {
-    let saved = Server {
-        id: "p".into(), name: "p".into(), host: String::new(), email: String::new(), is_local: false, use_https: true,
-        password_enc: String::new(), password_nonce: String::new(), linked_id: String::new(), start_server: false,
-        patch_paks: Vec::new(),
-        manifest_url: "https://a.example/m.json".into(),
-        manifest_pak: "multiverse-p-patch-p.sip".into(),
-    };
-    assert_eq!(kept_manifest_pak(Some(&saved), " https://a.example/m.json "), "multiverse-p-patch-p.sip", "same link keeps it");
-    assert_eq!(kept_manifest_pak(Some(&saved), "https://b.example/m.json"), "", "another server's link would overwrite the shared file");
-    assert_eq!(kept_manifest_pak(Some(&saved), ""), "", "link removed");
-    assert_eq!(kept_manifest_pak(None, "https://a.example/m.json"), "", "new profile");
 }
 
 #[test]

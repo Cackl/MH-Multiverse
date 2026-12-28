@@ -66,7 +66,7 @@
     const seq = ++checkSeq
     checking = true
     try {
-      const c = await invoke<PakCheck>('check_pak_manifest', { serverId: server.id })
+      const c = await invoke<PakCheck>('check_pak_manifest', { link: server.manifest_url, gameExe })
       if (seq === checkSeq) check = c
     } catch (e) {
       if (seq === checkSeq) { check = null; error = String(e) }
@@ -89,7 +89,7 @@
     error = ''
     downloading = true
     try {
-      check = await invoke<PakCheck>('download_manifest_pak', { serverId: server.id, site: check.site, size: check.size, crc32: check.crc32 })
+      check = await invoke<PakCheck>('download_manifest_pak', { link: server.manifest_url, gameExe, site: check.site, size: check.size, crc32: check.crc32 })
     } catch (e) {
       error = String(e)
     }

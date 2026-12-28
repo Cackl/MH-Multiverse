@@ -47,43 +47,28 @@ fn downloaded_pak_must_match_manifest_and_be_a_pak() {
 }
 
 #[test]
-fn each_server_gets_its_own_copy() {
-    assert_eq!(pak_name("Tahiti", "a1b2c3d4-e5f6", "patch.sip"), "multiverse-tahiti-patch-a1b2c3.sip");
-    assert_eq!(pak_name("  COA: Event #2 ", "9f8e7d6c", "COA_Patch.SIP"), "multiverse-coa-event-2-coa-patch-9f8e7d.sip");
-    assert_eq!(pak_name("!!!", "", "patch.sip"), "multiverse-patch.sip");
-    assert_ne!(pak_name("Tahiti", "aaaaaa", "patch.sip"), pak_name("Tahiti", "bbbbbb", "patch.sip"));
+fn each_link_gets_its_own_file() {
+    let link = "https://tahiti.example/pak-manifest.json";
+    let name = pak_name(link);
+    assert!(name.starts_with("multiverse-tahiti-example-"), "{name}");
+    assert_eq!(pak_name(&format!(" {link} ")), name, "profiles with the same link share one file");
+    assert_ne!(pak_name("https://tahiti.example/test/pak-manifest.json"), name, "same host, another link");
+    assert_ne!(pak_name("https://coa.example/pak-manifest.json"), name);
     // Our copies stay out of the dropdown and pass the name check Launch makes.
-    let name = pak_name("Café Server", "x1", "patch.sip");
-    assert!(crate::jarvis::check_pak_name(&name).is_ok());
-    assert!(crate::jarvis::user_pak_name(&name).is_err());
-
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(&name);
-    write_pak(&path, b"KAPGdata").unwrap();
-    assert_eq!(local_copy(&path), Some((8, crc32fast::hash(b"KAPGdata"))));
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    let long = format!("https://{}example/m.json", "sub.".repeat(60));
+    for link in [link, "http://127.0.0.1:8000/m.json", "https://[::1]/m.json", "https://café.example/m.json", &long] {
+        let name = pak_name(link);
+        assert!(crate::jarvis::check_pak_name(&name).is_ok(), "{name}");
+        assert!(crate::jarvis::user_pak_name(&name).is_err(), "{name}");
+        assert!(name.is_ascii() && name.len() < 100, "{name}");
+    }
 }
 
 #[test]
-fn profiles_with_the_same_link_share_one_file() {
-    let server = |id: &str, link: &str, pak: &str| Server {
-        id: id.into(),
-        name: id.into(),
-        host: String::new(),
-        email: String::new(),
-        is_local: false,
-        use_https: false,
-        password_enc: String::new(),
-        password_nonce: String::new(),
-        linked_id: String::new(),
-        start_server: false,
-        patch_paks: Vec::new(),
-        manifest_url: link.into(),
-        manifest_pak: pak.into(),
-    };
-    let link = "https://tahiti.example/pak-manifest.json";
-    let mut config = AppConfig::default();
-    config.servers = vec![server("main", link, "multiverse-tahiti-patch-main.sip"), server("alt", &format!(" {link} "), ""), server("other", "https://coa.example/m.json", "")];
-    assert_eq!(saved_pak(&config, &config.servers[1]), "multiverse-tahiti-patch-main.sip");
-    assert_eq!(saved_pak(&config, &config.servers[2]), "");
+fn saving_a_pak_leaves_only_the_pak() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("multiverse-a.sip");
+    write_pak(&path, b"KAPGdata").unwrap();
+    assert_eq!(local_copy(&path), Some((8, crc32fast::hash(b"KAPGdata"))));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }

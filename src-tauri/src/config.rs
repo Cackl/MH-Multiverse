@@ -144,10 +144,6 @@ pub struct Server {
     /// under a name of its own, and `patch_paks` is kept for when the link is removed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub manifest_url: String,
-    /// The file name the manifest's pak was saved under in the client's Data/Game. Set by the
-    /// first download and kept, so renaming the profile doesn't lose the file.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub manifest_pak: String,
 }
 
 /// A client and server pair the user can switch to. The active one is copied into
@@ -600,16 +596,6 @@ pub fn cmd_save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), S
     save_config(&app, &config)
 }
 
-/// The saved pak name a profile keeps on save. Only a download sets it, so the UI can't point it at
-/// another file. A new link drops it, so the next download doesn't overwrite a file other profiles
-/// on the old link still use.
-fn kept_manifest_pak(existing: Option<&Server>, new_url: &str) -> String {
-    existing
-        .filter(|s| s.manifest_url.trim() == new_url.trim())
-        .map(|s| s.manifest_pak.clone())
-        .unwrap_or_default()
-}
-
 /// Add or update a server. Encrypts the password before storing.
 /// `password` is the plaintext supplied from the frontend (empty = unchanged).
 #[tauri::command]
@@ -635,11 +621,9 @@ pub fn upsert_server(
         encrypt_password(&password)?
     };
 
-    let manifest_pak = kept_manifest_pak(config.servers.iter().find(|s| s.id == server.id), &server.manifest_url);
     let updated = Server {
         password_enc: enc,
         password_nonce: nonce,
-        manifest_pak,
         ..server
     };
 
