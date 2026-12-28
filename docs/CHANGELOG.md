@@ -2,6 +2,43 @@
 ---
 <br>
 
+# Version 1.10.0 Release
+
+## What's Changed
+
+### Jarvis
+- Install, update or uninstall [Jarvis](https://github.com/Crypto137/Jarvis), Crypto137's client mod, under Game installs in `Settings > Marvel Heroes Omega`. It can also be installed and updated from the Get Started page.
+  - Nothing downloads until you confirm. The download must match GitHub's sha256, and the build for your client is picked for you.
+  - A `dinput8.dll` that isn't Jarvis is never replaced or removed.
+- With Jarvis installed, each server profile can use a patch pak from the game's `Data/Game`, or one you add. Local servers use their own `patch.sip`.
+- When a local server requires Jarvis (`ValidateClientPakFiles` or `AllowedJarvisVersions` in Config), Launch notes why the login would fail.
+
+### Launch
+- Launch asks before starting the game when a DLL that isn't part of the game is new or has changed. This covers `dinput8.dll`, `Plugins/`, and DLLs beside the game or its web helper.
+  - DLLs you already have are asked about once. Jarvis, when installed by Multiverse, is allowed by default.
+- A new Profile card shows the account, game install, Jarvis and patch pak.
+- Get Started is now one card: Game, Jarvis (optional), Join a server and Host your own server.
+- The process to Set Up a local server has been reworked in a new modal, and replaces the separate MHServerEmu and game data steps from the old Get Started checklist.
+  - Use an MHServerEmu you have, or for 1.52 download the latest release from GitHub into an empty or new folder.
+  - A downloaded release can use Account Database or Single Player JSON storage. JSON needs no account.
+  - It copies the game data, makes the profile, and in-game account in one go.
+
+### Settings
+- Linked Versions is now Game Installs. Each one shows its full game version, Jarvis, local server and the profiles that use it, with a "Copy from the game" button when the server is missing Calligraphy / mu_cdata.sip.
+
+### Nightly updates
+- Nightly updates must now match the sha256 GitHub lists for them. If they don't, or GitHub can't be reached, nothing is installed.
+- The Updates page names nightly.link as the source, and downloads only use HTTPS.
+
+### Bug fixes
+- In a narrow window, the Launch bar and Get Started are no longer cut off by the right edge.
+
+### Note
+- If you use the Overlay, press Re-trust once in `Settings > Integrations` after updating as Trust now covers every DLL in the Overlay's folder. Until then the game launches without the Overlay.
+
+<br>
+
+---
 # Version 1.9.0 Release
 
 ## What's Changed
