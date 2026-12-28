@@ -39,6 +39,7 @@
   const STAGE_LABELS: Record<string, string> = {
     backing_up:  'Creating backup...',
     downloading: 'Downloading...',
+    verifying:   'Checking sha256...',
     extracting:  'Extracting archive...',
     installing:  'Installing files...',
     done:        'Complete',

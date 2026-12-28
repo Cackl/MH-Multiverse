@@ -117,7 +117,7 @@ Neither method removes your settings (like server lists). To fully clean up, als
 
 - MH Multiverse checks GitHub and nightly.link for new releases of itself, MHServerEmu, Jarvis and the Overlay - these checks never download anything
 - Downloads only start from a button that names the file and where it comes from. Nothing downloads in the background
-- Releases from GitHub are checked against their signature or GitHub's sha256 before they're installed
+- Downloads are checked against their signature or the sha256 GitHub lists before they're installed
 - If a DLL the game loads is new or has changed, Launch asks before starting the game
 
 ---

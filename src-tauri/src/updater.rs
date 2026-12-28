@@ -109,10 +109,82 @@ fn server_flavour(app: &AppHandle, server_exe: &str) -> Result<&'static str, Str
     nightly_flavour(crate::versions::server_version(server_exe), custom)
 }
 
+fn artifact_name(flavour: &str, build_date: &str) -> String {
+    format!("MHServerEmu-nightly-{build_date}-Release-windows-{flavour}")
+}
+
 fn build_download_url(flavour: &str, build_date: &str) -> String {
     format!(
-        "https://nightly.link/Crypto137/MHServerEmu/workflows/nightly-release-windows-{flavour}/master/MHServerEmu-nightly-{build_date}-Release-windows-{flavour}.zip"
+        "https://nightly.link/Crypto137/MHServerEmu/workflows/nightly-release-windows-{flavour}/master/{}.zip",
+        artifact_name(flavour, build_date)
     )
+}
+
+/// A nightly zip is about 8 MB. The cap stops a bad response from filling the disk.
+const MAX_NIGHTLY: u64 = 256 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct ArtifactList {
+    artifacts: Vec<Artifact>,
+}
+
+#[derive(Deserialize)]
+struct Artifact {
+    size_in_bytes: u64,
+    /// "sha256:<hex>" of the artifact zip, which is the file nightly.link serves.
+    #[serde(default)]
+    digest: Option<String>,
+    #[serde(default)]
+    expired: bool,
+    workflow_run: Option<WorkflowRun>,
+}
+
+#[derive(Deserialize)]
+struct WorkflowRun {
+    head_branch: Option<String>,
+}
+
+/// (size, sha256) of each live master artifact GitHub lists. A re-run can add a second one by the same name.
+fn master_digests(list: ArtifactList) -> Vec<(u64, String)> {
+    list.artifacts
+        .into_iter()
+        .filter(|a| !a.expired && a.workflow_run.as_ref().and_then(|r| r.head_branch.as_deref()) == Some("master"))
+        .filter_map(|a| Some((a.size_in_bytes, a.digest?.strip_prefix("sha256:")?.to_ascii_lowercase())))
+        .filter(|(size, _)| *size > 0 && *size <= MAX_NIGHTLY)
+        .collect()
+}
+
+/// What GitHub lists for a nightly, from its API (nightly.link gives no hash). Required: a nightly
+/// without one isn't installed, as for releases.
+async fn nightly_digests(client: &reqwest::Client, name: &str) -> Result<Vec<(u64, String)>, String> {
+    let url = format!("https://api.github.com/repos/Crypto137/MHServerEmu/actions/artifacts?name={name}&per_page=20");
+    let resp = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach GitHub to check the download: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub returned HTTP {} when asked for the download's sha256. Nothing was installed.", resp.status().as_u16()));
+    }
+    let text = resp.text().await.map_err(|e| format!("Cannot read GitHub's answer: {e}"))?;
+    let list: ArtifactList = serde_json::from_str(&text).map_err(|e| format!("Unexpected answer from GitHub: {e}"))?;
+    let digests = master_digests(list);
+    if digests.is_empty() {
+        return Err("GitHub lists no sha256 for this nightly, so it can't be checked. Nothing was installed.".into());
+    }
+    Ok(digests)
+}
+
+/// The downloaded zip must match one of GitHub's digests, size and sha256.
+fn check_nightly(data: &[u8], digests: &[(u64, String)]) -> Result<(), String> {
+    use sha2::Digest;
+    let hash = format!("{:x}", sha2::Sha256::digest(data));
+    if digests.iter().any(|(size, sha)| *size == data.len() as u64 && *sha == hash) {
+        Ok(())
+    } else {
+        Err("The download doesn't match GitHub's sha256. Nothing was installed.".into())
+    }
 }
 
 /// nightly.link sends the zip from GitHub's artifact storage on Azure.
@@ -507,7 +579,7 @@ fn create_backup_inner(
 
 // ── Update internals ──────────────────────────────────────────────────────────
 
-async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path) -> Result<(), String> {
+async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path, max: u64) -> Result<(), String> {
     let mut response = client()?.get(url).send().await
         .map_err(|e| format!("Download request failed: {e}"))?;
 
@@ -526,6 +598,9 @@ async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path) -> Resu
     {
         check_cancelled()?;
         downloaded += chunk.len() as u64;
+        if downloaded > max {
+            return Err("The download is larger than GitHub lists it. Nothing was installed.".into());
+        }
 
         file.write_all(&chunk).await
             .map_err(|e| format!("Cannot write download chunk: {e}"))?;
@@ -608,9 +683,18 @@ async fn run_update_inner(
         return Err(format!("This server already has the {build_date} build or a newer one."));
     }
 
-    // Download
+    // Download, then check it against GitHub's sha256 before anything is extracted.
+    let client = client()?;
+    let digests = nightly_digests(&client, &artifact_name(flavour, &build_date)).await?;
+    let max = digests.iter().map(|(size, _)| *size).max().unwrap_or(0);
     emit_progress(app, "downloading", 0.0, None);
-    download_with_progress(app, &url, zip_path).await?;
+    download_with_progress(app, &url, zip_path, max).await?;
+    emit_progress(app, "verifying", 0.0, None);
+    let data = tokio::fs::read(zip_path).await.map_err(|e| format!("Cannot read the download: {e}"))?;
+    tokio::task::spawn_blocking(move || check_nightly(&data, &digests))
+        .await
+        .map_err(|e| format!("Check task failed: {e}"))??;
+    check_cancelled()?;
 
     // Extract zip to staging dir
     emit_progress(app, "extracting", 0.0, None);
