@@ -66,7 +66,6 @@
     if (!manifestOn) { check = null; return }
     const seq = ++checkSeq
     checking = true
-    // Until a running download is done, there is only the old copy to compare.
     await $pakDownloads[pakKey]?.catch(() => {})
     if (seq !== checkSeq) return
     try {
@@ -91,14 +90,13 @@
   async function downloadPak(): Promise<boolean> {
     if (!check) return false
     error = ''
-    // A check still running would land with the old copy's result.
+    // Drops a check still running, which compared the old copy.
     checkSeq++
     checking = false
     const key = pakKey
     const { site, size, crc32 } = check
     try {
       const done = await downloadOnce(key, () => invoke<PakCheck>('download_manifest_pak', { link: server.manifest_url, gameExe, site, size, crc32 }))
-      // The link or game may have changed meanwhile, and has a check of its own.
       if (key !== pakKey) return false
       check = done
       return done.current

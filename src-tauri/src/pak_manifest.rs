@@ -91,9 +91,8 @@ fn parse_manifest(text: &str) -> Result<Remote, String> {
     Ok(Remote { url, file: pak.file_name, size: pak.size, crc32: pak.crc32 })
 }
 
-/// The client's copy of the pak a manifest link names: `multiverse-<host>-<hash of the link>.sip`.
-/// Two servers can both call theirs patch.sip, and profiles with the same link share one file. The
-/// `multiverse-` prefix keeps it out of the patch pak dropdown.
+/// Named after the link, since two servers can both call their pak patch.sip. The `multiverse-` prefix
+/// keeps it out of the patch pak dropdown.
 pub(crate) fn pak_name(link: &str) -> String {
     let link = link.trim();
     let host = reqwest::Url::parse(link).map(|u| site(&u)).unwrap_or_default();
@@ -105,8 +104,7 @@ fn client_dir(game_exe: &str) -> Result<PathBuf, String> {
     crate::game_data::client_game_dir(game_exe).ok_or_else(|| "Cannot find the client's Data/Game folder.".into())
 }
 
-/// Redirects may change site, since GitHub Releases sends its files from another host. Debug builds
-/// allow http for testing against a local manifest.
+/// Redirects may change site, as GitHub Releases does. Debug builds allow http for local testing.
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("mh-multiverse/", env!("CARGO_PKG_VERSION")))

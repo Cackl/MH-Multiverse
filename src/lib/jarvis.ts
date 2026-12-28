@@ -73,8 +73,7 @@ export interface PakCheck {
   error: string | null
 }
 
-/** Pak downloads still running, by link and game exe. Kept here because the Launch page's Profile card is
- *  rebuilt on every server switch, and a second download would write the same file. */
+/** Pak downloads still running, by link and game exe. Kept here since a server switch rebuilds the Profile card. */
 export const pakDownloads = writable<Record<string, Promise<PakCheck>>>({})
 
 /** Starts a pak download, or joins the one already running for `key`. */

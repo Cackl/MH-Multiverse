@@ -82,8 +82,7 @@ fn saving_a_pak_leaves_only_the_pak() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
-/// GitHub sends a release file from another host than the link's. Only debug builds take the http
-/// this local server speaks.
+/// Debug only, since release builds refuse http.
 #[cfg(debug_assertions)]
 #[test]
 fn follows_a_redirect_to_another_host() {
