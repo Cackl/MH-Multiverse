@@ -55,11 +55,6 @@ export function jarvisAction(s: JarvisStatus, r: JarvisRelease | null, client: s
 /** What Jarvis is, for Get Started and the Game installs tooltip. */
 export const JARVIS_ABOUT = "Jarvis is a code extension mod by Crypto137 for the client, required by some servers. It extends the game's modding capabilities, improves compatibility with modern hardware, and fixes various bugs."
 
-/** Where a download comes from and how big it is, for the Jarvis row. */
-export function releaseNote(r: JarvisRelease): string {
-  return `${r.latest} is on github.com/Crypto137/Jarvis (${formatSize(r.size)})`
-}
-
 export function formatSize(bytes: number): string {
   return bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} KB`
 }

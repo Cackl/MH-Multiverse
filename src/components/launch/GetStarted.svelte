@@ -4,7 +4,7 @@
   import { browseGameExe } from '../../lib/browseExe'
   import { tip } from '../../lib/tooltip'
   import { openUrl } from '@tauri-apps/plugin-opener'
-  import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
+  import { JARVIS_ABOUT, JARVIS_RELEASES, formatSize, jarvisAction, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
   import { releases, releaseErrors, checkRelease, confirmInstall, installRelease } from '../../lib/jarvisRelease'
   import LocalServerSetup from './LocalServerSetup.svelte'
 
@@ -74,31 +74,40 @@
     </div>
 
     {#if jarvis}
-      {@const jl = jarvisLabel(jarvis, clientVersion)}
-      {@const err = $releaseErrors[$appConfig.game_exe]}
+      <!-- As the Jarvis row in Settings > Game installs, without Uninstall. -->
+      {@const wrongBuild = jarvis.kind === 'jarvis' && !!jarvis.target && !!clientVersion && jarvis.target !== clientVersion ? jarvis.target : ''}
+      {@const checkError = jarvis.kind === 'none' ? $releaseErrors[$appConfig.game_exe] : ''}
+      {@const source = release ? `${formatSize(release.size)} from github.com/Crypto137/Jarvis` : ''}
       <div class="row">
         <span class="mark optional" class:done={jarvis.kind === 'jarvis'}></span>
         <div class="row-text">
-          <span class="row-name">Jarvis <span class="row-tag">Optional</span></span>
-          {#if jarvis.kind === 'none'}
-            <span class="row-desc wraps">Jarvis is a code extension mod by Crypto137 for the client, required by some servers. It extends the game's modding capabilities, improves compatibility with modern hardware, and fixes various bugs.</span>
-            {#if release}<span class="row-mono">{releaseNote(release)}</span>{:else if err}<span class="row-desc warn">{err}</span>{/if}
-          {:else}
-            <span class="row-desc" class:warn={jl.warn}>{jl.text}</span>
-            {#if release && act === 'update'}<span class="row-mono">{releaseNote(release)}</span>{/if}
+          <span class="name-line">
+            <span class="row-name">Jarvis</span>
+            <span class="row-tag">Optional</span>
+            <button class="info-btn" aria-label="About Jarvis" use:tip={JARVIS_ABOUT}>?</button>
+            {#if jarvis.kind === 'jarvis'}
+              <span class="row-value" class:warn={!!wrongBuild}>{jarvis.version ?? 'Installed'}</span>
+            {:else if jarvis.kind === 'other'}
+              <span class="row-value warn">Another dinput8.dll</span>
+            {/if}
+          </span>
+          {#if wrongBuild}
+            <span class="row-desc warn">Built for {wrongBuild}</span>
+          {:else if checkError}
+            <span class="row-desc warn">{checkError}</span>
           {/if}
           {#if jarvisError}<span class="row-desc warn">{jarvisError}</span>{/if}
         </div>
-        {#if installing}
-          <span class="row-value">Installing</span>
-        {:else if release && (act === 'install' || act === 'update')}
-          <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(release)}>{act === 'install' ? 'Install' : 'Update to'} {release.latest}</button>
-        {:else if jarvis.kind === 'none' && err}
-          <button class="btn btn-sm btn-outline" on:click={() => checkRelease($appConfig.game_exe, true)}>Check again</button>
-        {/if}
         {#if jarvis.kind !== 'other'}
           {@const url = release?.html_url ?? JARVIS_RELEASES}
           <button class="btn btn-sm btn-outline" use:tip={url} on:click={() => openUrl(url)}>Jarvis GitHub</button>
+        {/if}
+        {#if installing}
+          <span class="row-value">Installing</span>
+        {:else if release && (act === 'install' || act === 'update')}
+          <button class="btn btn-sm btn-outline" disabled={$gameRunning} use:tip={source} on:click={() => installJarvis(release)}>{act === 'install' ? 'Install' : 'Update to'} {release.latest}</button>
+        {:else if checkError}
+          <button class="btn btn-sm btn-outline" on:click={() => checkRelease($appConfig.game_exe, true)}>Check again</button>
         {/if}
       </div>
     {/if}
@@ -182,8 +191,9 @@
     font-weight: 600;
     color: var(--text-0);
   }
+  .name-line { display: flex; align-items: center; gap: 6px; }
+  .name-line .info-btn { display: inline-flex; }
   .row-tag {
-    margin-left: 4px;
     font-family: var(--font-body);
     font-size: 12px;
     font-weight: 400;

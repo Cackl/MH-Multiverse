@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ADD_PAK, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -34,9 +34,9 @@ describe('jarvisAction', () => {
     expect(jarvisAction(j52, null, '1.52')).toBe('uninstall')
     expect(jarvisAction(j52, { ...r, update_available: false }, '1.48')).toBe('install')
   })
-  it('names the site and size', () => {
-    expect(releaseNote(r)).toBe('1.1.0 is on github.com/Crypto137/Jarvis (1.2 MB)')
-    expect(releaseNote({ ...r, size: 812_001 })).toBe('1.1.0 is on github.com/Crypto137/Jarvis (813 KB)')
+  it('sizes a download in MB or KB', () => {
+    expect(formatSize(r.size)).toBe('1.2 MB')
+    expect(formatSize(812_001)).toBe('813 KB')
   })
 })
 

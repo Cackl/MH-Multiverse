@@ -1,3 +1,10 @@
+<script context="module" lang="ts">
+  import type { JarvisStatus as Status } from '../../lib/jarvis'
+  // The last read per game exe. The card is rebuilt on every server switch, so this keeps its rows
+  // from popping in again while they are read once more.
+  const lastRead = new Map<string, { jarvis: Status | null, client: string | null, paks: string[] }>()
+</script>
+
 <script lang="ts">
   // The Launch page's Profile card: the account, which game install the profile plays on, Jarvis in
   // that install, and the patch pak Jarvis loads for it.
@@ -26,15 +33,17 @@
   let client: string | null = null
   let paks: string[] = []
   async function read(exe: string) {
-    jarvis = null
-    client = null
-    paks = []
+    const last = lastRead.get(exe)
+    jarvis = last?.jarvis ?? null
+    client = last?.client ?? null
+    paks = last?.paks ?? []
     if (!exe) return
     const [s, c, p] = await Promise.all([
       invoke<JarvisStatus>('jarvis_status', { gameExe: exe }).catch(() => null),
       invoke<string | null>('detect_client_version', { gameExe: exe }).catch(() => null),
       invoke<string[]>('list_patch_paks', { gameExe: exe }).catch(() => []),
     ])
+    lastRead.set(exe, { jarvis: s, client: c, paks: p })
     if (exe !== gameExe) return
     jarvis = s
     client = c
@@ -176,8 +185,9 @@
     {/if}
   </div>
 
-  {#if jarvis}
-    {@const jl = jarvisLabel(jarvis, client)}
+  {#if gameExe}
+    <!-- Shown before jarvis_status answers, so the row doesn't pop in. -->
+    {@const jl = jarvis ? jarvisLabel(jarvis, client) : null}
     <div class="row">
       <div class="row-text">
         <span class="name-line">
@@ -186,7 +196,7 @@
         </span>
       </div>
       <!-- Status only. Install, update and uninstall live in Get Started and Settings > Game installs. -->
-      <span class="row-value" class:warn={jl.warn}>{jl.text}</span>
+      {#if jl}<span class="row-value" class:warn={jl.warn}>{jl.text}</span>{/if}
     </div>
   {/if}
 
@@ -283,7 +293,7 @@
     font-family: var(--font-head);
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-0);
+    color: var(--text-1);
   }
   .row-desc, .row-value {
     font-size: 12px;
