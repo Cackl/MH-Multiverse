@@ -482,7 +482,7 @@
   .lo-name {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     font-family: var(--font-head);
     font-size: 12px;
     font-weight: 600;

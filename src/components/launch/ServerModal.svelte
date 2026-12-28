@@ -992,7 +992,7 @@
   .label-row {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
   }
   .label-row .field-label {
     margin-bottom: 0;
@@ -1094,6 +1094,8 @@
 
   /* ── Info button ── */
   .info-btn { width: 12px; height: 12px; }
+  /* 6px from its label, as everywhere else. The row's 8px gap is for the checkbox. */
+  .check-row .info-btn { margin-left: -2px; }
 
   .hint-block {
     font-size: 12px;
