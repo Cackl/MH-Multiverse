@@ -1,13 +1,11 @@
 <script lang="ts">
-  // The Launch page's client setup for one profile: which game install it plays on, Jarvis in that
-  // install, and the patch pak Jarvis loads for it.
+  // The Launch page's Profile card: the account, which game install the profile plays on, Jarvis in
+  // that install, and the patch pak Jarvis loads for it.
   import { invoke } from '@tauri-apps/api/core'
   import { open } from '@tauri-apps/plugin-dialog'
-  import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, JARVIS_RELEASES, MANIFEST_LINKS, formatSize, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
-  import { releases, releaseErrors, checkRelease, installRelease } from '../../lib/jarvisRelease'
+  import { ADD_PAK, MANIFEST_LINKS, formatSize, jarvisLabel, manifestState, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -43,10 +41,7 @@
     paks = p
   }
   $: read(gameExe)
-  $: if (jarvis && jarvis.kind !== 'other') checkRelease(gameExe)
 
-  $: r = $releases[gameExe] ?? null
-  $: act = jarvis ? jarvisAction(jarvis, r, client) : null
   $: pak = server.patch_paks?.[0] ?? ''
 
   // ── Manifest link: the server's patch pak comes from its owner's pak manifest ──
@@ -127,18 +122,6 @@
     }
   }
 
-  let installing = false
-  async function installJarvis(rel: JarvisRelease) {
-    error = ''
-    installing = true
-    try {
-      jarvis = await installRelease(gameExe, install?.version ?? '', rel)
-    } catch (e) {
-      error = String(e)
-    }
-    installing = false
-  }
-
   async function pickPak(value: string) {
     if (value !== ADD_PAK) return save({ patch_paks: withFirstPak(server.patch_paks, value) })
     const file = await open({ filters: [{ name: 'Patch pak', extensions: ['sip'] }], multiple: false })
@@ -160,8 +143,24 @@
   }
 </script>
 
+<div>
+<div class="subsection-title">Profile</div>
 <section class="setup">
-  <div class="setup-title">Client setup</div>
+
+  <div class="row">
+    <div class="row-text">
+      <span class="name-line">
+        <span class="row-name">Account</span>
+        <button class="info-btn" aria-label="About Account" use:tip={'Your login for this server. The password is saved encrypted (AES-256). Change either in Edit.'}>?</button>
+      </span>
+      {#if !server.password_enc}<span class="row-desc warn">No password saved</span>{/if}
+    </div>
+    {#if server.email}
+      <span class="row-value username-value">{server.email}</span>
+    {:else}
+      <span class="row-value warn">Not set</span>
+    {/if}
+  </div>
 
   <div class="row">
     <div class="row-text">
@@ -181,22 +180,13 @@
     {@const jl = jarvisLabel(jarvis, client)}
     <div class="row">
       <div class="row-text">
-        <span class="row-name">Jarvis</span>
-        <span class="row-desc" class:warn={jl.warn}>
-          {jl.text}{#if r && (act === 'install' || act === 'update')}. {releaseNote(r)}{:else if jarvis.kind === 'none' && $releaseErrors[gameExe]}. {$releaseErrors[gameExe]}{/if}
+        <span class="name-line">
+          <span class="row-name">Jarvis</span>
+          <button class="info-btn" aria-label="About Jarvis" use:tip={'A client mod by Crypto137 that some servers require for loading custom content. Install or update it in Settings under Game installs.'}>?</button>
         </span>
       </div>
-      {#if installing}
-        <span class="row-value">Installing</span>
-      {:else if r && (act === 'install' || act === 'update')}
-        <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(r)}>{act === 'install' ? 'Install' : 'Update to'} {r.latest}</button>
-      {:else if jarvis.kind === 'none' && $releaseErrors[gameExe]}
-        <button class="btn btn-sm btn-outline" on:click={() => checkRelease(gameExe, true)}>Check again</button>
-      {/if}
-      {#if jarvis.kind !== 'other'}
-        {@const url = r?.html_url ?? JARVIS_RELEASES}
-        <button class="btn btn-sm btn-outline" use:tip={url} on:click={() => openUrl(url)}>Jarvis GitHub</button>
-      {/if}
+      <!-- Status only. Install, update and uninstall live in Get Started and Settings > Game installs. -->
+      <span class="row-value" class:warn={jl.warn}>{jl.text}</span>
     </div>
   {/if}
 
@@ -221,23 +211,21 @@
         <span class="name-line">
           <span class="row-name">Patch pak</span>
           <button class="info-btn" aria-label="About Patch pak" use:tip={server.is_local
-            ? 'Extra game data from the local server\'s patch.sip, loaded by Jarvis. Copied to the client at each launch.'
+            ? 'Extra game data from the local server\'s patch.sip, loaded by Jarvis. Launch copies it to the client when the server\'s copy changes.'
             : manifestOn
             ? 'Extra game data from the server, loaded by Jarvis. This one comes from the manifest link.'
             : 'Extra game data from the server, loaded by Jarvis. Servers that check paks turn away a client without the right one.'}>?</button>
         </span>
-        {#if server.is_local}
-          <span class="row-desc">From the local server</span>
-        {:else if !hasJarvis}
+        {#if !server.is_local && !hasJarvis}
           <span class="row-desc warn">Needs Jarvis</span>
-        {:else if manifestOn && check}
+        {:else if manifestOn && check && !check.current}
           {@const st = manifestState(check)}
           <span class="row-desc" class:warn={st.warn}>{st.text}</span>
-        {:else if manifestOn}
-          <span class="row-desc">{checking ? 'Checking the manifest' : ''}</span>
         {/if}
       </div>
-      {#if manifestOn}
+      {#if server.is_local}
+        <span class="row-value">From the local server</span>
+      {:else if manifestOn}
         {#if !hasJarvis}
           <!-- Nothing loads the pak without Jarvis. -->
         {:else if downloading}
@@ -246,6 +234,11 @@
           <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={downloadPak}>Download {formatSize(check.size)} from {check.site}</button>
         {:else if check?.error}
           <button class="btn btn-sm btn-outline" disabled={checking} on:click={checkManifest}>Check again</button>
+        {:else if check?.current}
+          <!-- Up to date needs no button, so the status takes the control's place. -->
+          <span class="row-value">{manifestState(check).text}</span>
+        {:else if checking}
+          <span class="row-value">Checking the manifest</span>
         {/if}
       {:else if !server.is_local}
         <div class="row-control">
@@ -259,26 +252,25 @@
   {#if notice}<div class="setup-error notice">{notice}</div>{/if}
   {#if launchError}<div class="setup-error">{launchError}</div>{/if}
 </section>
+</div>
 
 <style>
+  /* The heading sits above the card, as in Settings > Game installs. */
   .setup {
+    margin-top: 10px;
     background: var(--bg-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
-  .setup-title {
-    padding: 12px 14px;
-    font-family: var(--font-head);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-0);
-  }
+  .row:first-child { border-top: none; }
   .row {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 14px;
     border-top: 1px solid var(--border);
+    /* As tall as a row with a text field, so rows without one don't come out shorter. */
+    min-height: 52px;
   }
   .row-text {
     flex: 1;

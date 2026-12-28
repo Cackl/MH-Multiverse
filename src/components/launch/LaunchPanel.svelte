@@ -264,27 +264,6 @@
           </div>
         </div>
 
-        <!-- Credential fields -->
-        <div class="detail-fields">
-          <div class="field-group">
-            <span class="field-label">Username</span>
-            <div class="field-value username-value">
-              {#if activeServer.email}
-                {activeServer.email}
-              {:else}
-                <span class="field-empty">Not set</span>
-              {/if}
-            </div>
-          </div>
-          <div class="field-group">
-            <span class="field-label">Password</span>
-            <div class="field-value">
-              <span class="masked">************</span>
-              <span class="badge badge-enc">AES-256</span>
-            </div>
-          </div>
-        </div>
-
         {#key activeServer.id}<ClientSetup bind:this={setup} bind:launchBlock server={activeServer} launchError={$launchError} />{/key}
       </div>
 
@@ -469,32 +448,6 @@
     display: flex;
     gap: 6px;
     flex-shrink: 0;
-  }
-
-  .detail-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  .field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  /* The AES-256 badge makes the Password box taller than Username. Grid cells share a height, so
-     growing each box to fill its cell keeps them level at any font scale. */
-  .detail-fields .field-value { min-height: 36px; flex: 1; }
-
-  .field-empty {
-    color: var(--text-3);
-    font-style: italic;
-  }
-
-  .masked {
-    letter-spacing: 0.15em;
-    color: var(--text-3);
   }
 
   /* -- Launch bar -- */

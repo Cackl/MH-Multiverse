@@ -56,9 +56,10 @@
 </script>
 
 <div class="get-started">
+<div class="page-head"><h3 class="page-title">Get Started</h3></div>
+<div class="gs-body">
 <div class="content-col stack">
   <section class="card">
-    <div class="card-title">Get Started</div>
 
     <div class="row">
       <span class="mark" class:done={!!$appConfig.game_exe}></span>
@@ -126,6 +127,7 @@
   <p class="footnote">The default launch options work for most players. They are in <button class="link" on:click={openLaunchOptions}>Settings</button>.</p>
 </div>
 </div>
+</div>
 
 {#if showSetup}<LocalServerSetup onClose={() => showSetup = false} />{/if}
 
@@ -133,6 +135,16 @@
   .get-started {
     grid-column: 2;
     grid-row: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    /* Solid like Settings and the Data pages. The glow and grid show through the sidebar only. */
+    background: var(--bg-1);
+  }
+  /* The page head stays put, as on Settings. The body scrolls under it. */
+  .gs-body {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 20px 24px;
   }
@@ -148,13 +160,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
-  .card-title {
-    padding: 12px 14px;
-    font-family: var(--font-head);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-0);
-  }
+  .card > .row:first-child { border-top: none; }
   .row {
     display: flex;
     align-items: center;
