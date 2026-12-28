@@ -12,7 +12,7 @@
   - A `dinput8.dll` that isn't Jarvis is never replaced or removed.
 - With Jarvis installed, each server profile can use a patch pak from the game's `Data/Game`, or one you add. Local servers use their own `patch.sip`.
 - Servers can share a manifest link for their patch pak, on its own or in a Server Link. Launch then offers the new pak when yours is out of date.
-- When a local server requires Jarvis (`ValidateClientPakFiles` or `AllowedJarvisVersions` in Config), Launch notes why the login would fail.
+- Launch stops and says why when a server needs Jarvis and yours is missing or won't work. This covers manifest links, and local servers with `ValidateClientPakFiles` or `AllowedJarvisVersions` set in Config.
 
 ### Launch
 - Launch asks before starting the game when a DLL that isn't part of the game is new or has changed. This covers `dinput8.dll`, `Plugins/`, and DLLs beside the game or its web helper.
