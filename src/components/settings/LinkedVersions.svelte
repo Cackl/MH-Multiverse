@@ -52,6 +52,29 @@
     if (js && js.kind !== 'other') checkRelease(l.game_exe)
   }
 
+  // Game data files missing from each local server's Data/Game, by server exe path.
+  let missingData: Record<string, string[]> = {}
+  async function readMissing(serverExe: string) {
+    if (!serverExe) return
+    const m = await invoke<string[]>('missing_game_data', { serverExe }).catch(() => [])
+    missingData = { ...missingData, [serverExe]: m }
+  }
+  $: for (const l of $appConfig.linked) if (!(l.server_exe in missingData)) readMissing(l.server_exe)
+
+  let copying = ''
+  async function copyGameData(l: LinkedInstall) {
+    error = ''
+    copying = l.server_exe
+    try {
+      await invoke('copy_game_data', { gameExe: l.game_exe, serverExe: l.server_exe })
+    } catch (e) {
+      error = String(e)
+      errorId = l.id
+    }
+    await readMissing(l.server_exe)
+    copying = ''
+  }
+
   let installing = ''
   async function installJarvis(l: LinkedInstall, r: JarvisRelease) {
     error = ''
@@ -215,6 +238,16 @@
       <span class="field-label">Local server</span>
       <div class="field-value path-value" use:tip={l.server_exe}>{l.server_exe || 'None'}</div>
       {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
+
+      {#if l.server_exe && missingData[l.server_exe]?.length}
+        <span class="field-label">Game data</span>
+        <span class="lv-value warn">Missing {missingData[l.server_exe].join(' and ')}, click to copy from the game</span>
+        <button class="btn btn-sm btn-outline" on:click={() => copyGameData(l)}
+          disabled={!l.game_exe || copying === l.server_exe || i.match === 'mismatch'}
+          use:tip={!l.game_exe ? 'Set the game first' : i.match === 'mismatch' ? "The game and server versions don't match" : ''}>
+          {copying === l.server_exe ? 'Copying' : 'Copy'}
+        </button>
+      {/if}
 
       <span class="field-label">Used by</span>
       <span class="lv-value">{users.length ? users.join(', ') : 'No profiles'}</span>
