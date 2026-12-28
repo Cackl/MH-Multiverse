@@ -14,6 +14,15 @@ fn reads_crypto_manifest_and_uses_the_first_pak() {
 }
 
 #[test]
+fn skips_the_games_own_paks() {
+    for stock in ["Calligraphy.sip", "MU_CDATA.sip"] {
+        assert_eq!(parse_manifest(&manifest("https://example.com/", stock, 1)).unwrap().file, "b.sip");
+    }
+    let only_stock = r#"{"ManifestVersion":1,"CdnHost":"https://x/","PakFiles":[{"FileName":"Calligraphy.sip","Size":1,"Crc32":1}]}"#;
+    assert!(parse_manifest(only_stock).unwrap_err().contains("no patch pak"));
+}
+
+#[test]
 fn refuses_unsafe_names_sizes_and_links() {
     for name in ["../patch.sip", "a/b.sip", "C:x.sip", "a%2f.sip", "patch.dll", ".sip", "a b.sip"] {
         assert!(parse_manifest(&manifest("https://example.com/", name, 1)).is_err(), "{name}");

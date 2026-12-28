@@ -75,7 +75,8 @@ fn parse_manifest(text: &str) -> Result<Remote, String> {
         return Err(format!("The pak manifest is version {}. Multiverse reads version 1.", m.manifest_version));
     }
     // ponytail: Jarvis loads one patch pak, so only the first is used. Take more once Jarvis loads more.
-    let pak = m.pak_files.into_iter().next().ok_or("The pak manifest lists no paks.")?;
+    let stock = |name: &str| crate::game_data::FILES.iter().any(|f| f.eq_ignore_ascii_case(name));
+    let pak = m.pak_files.into_iter().find(|p| !stock(&p.file_name)).ok_or("The pak manifest lists no patch pak.")?;
     let name = &pak.file_name;
     let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
     if !plain || name.contains("..") || !name.to_ascii_lowercase().ends_with(".sip") || name.len() <= 4 {
