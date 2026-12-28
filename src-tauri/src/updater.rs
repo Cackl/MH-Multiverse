@@ -676,6 +676,8 @@ async fn run_update_inner(
     }
 
     let flavour = server_flavour(app, server_exe)?;
+    // Shown before the lookups below, so the bar appears at once instead of after them.
+    emit_progress(app, "downloading", 0.0, None);
     let (build_date, url) = newest_build(&client()?, flavour)
         .await?
         .ok_or("No nightly build is available yet. Try again later.")?;
@@ -687,7 +689,6 @@ async fn run_update_inner(
     let client = client()?;
     let digests = nightly_digests(&client, &artifact_name(flavour, &build_date)).await?;
     let max = digests.iter().map(|(size, _)| *size).max().unwrap_or(0);
-    emit_progress(app, "downloading", 0.0, None);
     download_with_progress(app, &url, zip_path, max).await?;
     emit_progress(app, "verifying", 0.0, None);
     let data = tokio::fs::read(zip_path).await.map_err(|e| format!("Cannot read the download: {e}"))?;
