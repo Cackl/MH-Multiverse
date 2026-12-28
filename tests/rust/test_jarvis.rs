@@ -272,4 +272,21 @@ fn stock_dlls_beside_the_exe_are_recorded_silently_and_others_asked_about() {
     fs::write(dir.path().join("steam_api64.dll"), b"swapped").unwrap();
     assert!(!record_stock_dlls(&mut config, dir.path()));
     assert!(listed(&config).contains(&("steam_api64.dll".to_string(), true)));
+
+    // A stock name that turns up after the first check is asked about, not recorded.
+    fs::write(dir.path().join("dbghelp.dll"), b"dropped later").unwrap();
+    assert!(!record_stock_dlls(&mut config, dir.path()));
+    assert!(listed(&config).contains(&("dbghelp.dll".to_string(), false)));
+}
+
+#[test]
+fn stock_dlls_are_recorded_after_a_jarvis_install() {
+    // Install trusts dinput8.dll before the first Launch, which must still record the stock DLLs.
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("dinput8.dll"), b"jarvis").unwrap();
+    fs::write(dir.path().join("steam_api64.dll"), b"stock").unwrap();
+    let mut config = AppConfig::default();
+    config.trusted_game_files.entry(trust_key(dir.path())).or_default().insert("dinput8.dll".into(), sha256_of(b"jarvis"));
+    assert!(record_stock_dlls(&mut config, dir.path()));
+    assert!(untrusted_in(dir.path(), config.trusted_game_files.get(&trust_key(dir.path()))).is_empty());
 }

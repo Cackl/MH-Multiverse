@@ -182,6 +182,8 @@ async fn download(
     client: &reqwest::Client,
     asset: &GhAsset,
     max: u64,
+    // Stops at the next chunk when Cancel is pressed. Only for MHServerEmu installs, which share the update's cancel flag.
+    cancellable: bool,
 ) -> Result<Vec<u8>, String> {
     let url = reqwest::Url::parse(&asset.browser_download_url).map_err(|e| format!("Bad asset URL: {e}"))?;
     if !host_allowed(&url) {
@@ -197,6 +199,9 @@ async fn download(
 
     let mut data = Vec::with_capacity(asset.size as usize);
     while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download interrupted: {e}"))? {
+        if cancellable {
+            crate::updater::check_cancelled()?;
+        }
         data.extend_from_slice(&chunk);
         if data.len() as u64 > asset.size {
             return Err("Download is larger than GitHub advertised".into());
@@ -338,10 +343,10 @@ async fn install_inner(app: &AppHandle, target: &Version, exe: &Path, dest: &Pat
     let sig_asset = find(&format!("{asset_name}.sig"))
         .ok_or_else(|| format!("Release v{target} is not signed ({asset_name}.sig is missing)"))?;
 
-    let sig = String::from_utf8(download(None, &client, &sig_asset, MAX_SIG_BYTES).await?)
+    let sig = String::from_utf8(download(None, &client, &sig_asset, MAX_SIG_BYTES, false).await?)
         .map_err(|_| "Signature is not text")?;
     emit_progress(app, "downloading", 0.0);
-    let data = download(Some(app), &client, &asset, MAX_DOWNLOAD_BYTES).await?;
+    let data = download(Some(app), &client, &asset, MAX_DOWNLOAD_BYTES, false).await?;
 
     emit_progress(app, "verifying", 0.0);
     verify_signature(&data, &sig, PUBKEY, &asset_name)?;
@@ -516,7 +521,7 @@ pub async fn install_jarvis_release(app: AppHandle, game_exe: String, version: S
         get_json(&client, &format!("https://api.github.com/repos/{JARVIS_REPO}/releases/tags/{tag}")).await?;
     jarvis_release_info(&release, None)?;
     let asset = jarvis_asset(&release)?;
-    let zip = download(None, &client, asset, MAX_JARVIS_ZIP).await?;
+    let zip = download(None, &client, asset, MAX_JARVIS_ZIP, false).await?;
     check_sha256(&zip, asset.digest.as_deref())?;
     let (status, sha256) = tauri::async_runtime::spawn_blocking({
         let game_exe = game_exe.clone();
@@ -579,7 +584,7 @@ pub(crate) async fn download_server_release(tag: &str) -> Result<Vec<u8>, String
     let release: GhRelease = get_json(&client, &format!("https://api.github.com/repos/{SERVER_REPO}/releases/tags/{tag}")).await?;
     server_release_info(&release)?;
     let asset = server_asset(&release)?;
-    let zip = download(None, &client, asset, MAX_SERVER_ZIP).await?;
+    let zip = download(None, &client, asset, MAX_SERVER_ZIP, true).await?;
     check_sha256(&zip, asset.digest.as_deref())?;
     Ok(zip)
 }

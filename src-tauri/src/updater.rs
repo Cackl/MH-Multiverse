@@ -236,7 +236,7 @@ async fn newest_build(client: &reqwest::Client, flavour: &str) -> Result<Option<
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// Err once Cancel was pressed. Checked until the install starts, never during it.
-fn check_cancelled() -> Result<(), String> {
+pub(crate) fn check_cancelled() -> Result<(), String> {
     if CANCEL_REQUESTED.load(Ordering::SeqCst) {
         return Err("Update cancelled.".into());
     }

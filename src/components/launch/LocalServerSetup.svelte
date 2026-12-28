@@ -5,7 +5,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
   import { open } from '@tauri-apps/plugin-dialog'
-  import { appConfig, setServerExe, upsertServer, refreshPersistence, type Server, type UpdateProgress } from '../../lib/store'
+  import { appConfig, setServerExe, upsertServer, refreshPersistence, serverRunning, type Server, type UpdateProgress } from '../../lib/store'
   import { syncAccount, validateNewAccount, validatePlayerName } from '../../lib/accountCommands'
   import { pickExe } from '../../lib/browseExe'
   import { tip } from '../../lib/tooltip'
@@ -48,6 +48,8 @@
   let error = ''
   // Kept after the server is in place, so a retry after an account error doesn't download again.
   let installedExe = ''
+  // The release, once downloaded, so a retry after a later step fails doesn't download into the now-full folder.
+  let downloadedExe = ''
 
   async function init() {
     if (!version && gameExe) version = await invoke<string | null>('detect_client_version', { gameExe }).catch(() => null) ?? ''
@@ -104,15 +106,20 @@
       const bad = validatePlayerName(account.playerName)
       if (bad) { error = bad; return }
     }
+    // Switching servers refuses while one runs, so ask before anything downloads.
+    if (!installedExe && $serverRunning) { error = 'Stop the server on the Server tab first.'; return }
     busy = true
     try {
       if (!installedExe) {
         let exe = pickedExe
-        if (source === 'release' && release) {
+        if (source === 'release' && downloadedExe) {
+          exe = downloadedExe
+        } else if (source === 'release' && release) {
           status = 'Downloading MHServerEmu...'
           unlisten = await listen<UpdateProgress>('update-progress', e => { progress = e.payload })
           try {
             exe = await invoke<string>('install_server', { version, dir: dir.trim(), releaseTag: release.tag })
+            downloadedExe = exe
           } finally {
             unlisten?.()
             unlisten = null
@@ -194,7 +201,7 @@
         {#if installedExe}
           <div class="done" use:tip={installedExe}>MHServerEmu is set up in {installedExe}</div>
         {:else}
-          <fieldset class="group" disabled={busy}>
+          <fieldset class="group" disabled={busy || !!downloadedExe}>
             <legend class="field-label">MHServerEmu</legend>
             <label class="opt" class:selected={source === 'pick'}>
               <input type="radio" bind:group={source} value="pick">
@@ -226,8 +233,8 @@
             <div class="form-group">
               <label class="field-label" for="ls-dir">Install to</label>
               <div class="with-btn">
-                <input id="ls-dir" type="text" bind:value={dir} disabled={busy} placeholder={dirExample || 'An empty or new folder'}>
-                <button type="button" class="btn btn-sm btn-outline" on:click={browseDir} disabled={busy}>Browse</button>
+                <input id="ls-dir" type="text" bind:value={dir} disabled={busy || !!downloadedExe} placeholder={dirExample || 'An empty or new folder'}>
+                <button type="button" class="btn btn-sm btn-outline" on:click={browseDir} disabled={busy || !!downloadedExe}>Browse</button>
               </div>
               <div class="hint">
                 Pick an empty or new folder. MHServerEmu and Apache24 go in their own folders inside it.
