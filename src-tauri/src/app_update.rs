@@ -463,9 +463,9 @@ fn check_sha256(data: &[u8], digest: Option<&str>) -> Result<(), String> {
     use sha2::Digest;
     let want = digest
         .and_then(|d| d.strip_prefix("sha256:"))
-        .ok_or("GitHub lists no sha256 for this Jarvis download, so it can't be checked. Nothing was installed.")?;
+        .ok_or("GitHub lists no sha256 for this download, so it can't be checked. Nothing was installed.")?;
     if !format!("{:x}", sha2::Sha256::digest(data)).eq_ignore_ascii_case(want) {
-        return Err("The Jarvis download doesn't match GitHub's sha256. Nothing was installed.".into());
+        return Err("The download doesn't match GitHub's sha256. Nothing was installed.".into());
     }
     Ok(())
 }
@@ -521,6 +521,62 @@ pub async fn install_jarvis_release(game_exe: String, version: String, tag: Stri
     tauri::async_runtime::spawn_blocking(move || crate::jarvis::install_bytes(&game_exe, &version, zip))
         .await
         .map_err(|e| e.to_string())?
+}
+
+// ── MHServerEmu releases ─────────────────────────────────────────────────────
+
+const SERVER_REPO: &str = "Crypto137/MHServerEmu";
+/// The 1.0.3 zip is about 26 MB.
+const MAX_SERVER_ZIP: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ServerReleaseInfo {
+    /// Passed back to `updater::install_server`, so it installs the release the dialog named.
+    pub tag: String,
+    pub size: u64,
+    pub html_url: String,
+}
+
+fn server_asset(release: &GhRelease) -> Result<&GhAsset, String> {
+    let mut zips = release.assets.iter().filter(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.starts_with("mhserveremu") && name.ends_with(".zip")
+    });
+    match (zips.next(), zips.next()) {
+        (Some(asset), None) => Ok(asset),
+        _ => Err(format!("The MHServerEmu {} release doesn't have exactly one zip.", release.tag_name)),
+    }
+}
+
+fn server_release_info(release: &GhRelease) -> Result<ServerReleaseInfo, String> {
+    if release.draft || release.prerelease || parse_tag(&release.tag_name).is_none() {
+        return Err(format!("Unexpected MHServerEmu release '{}'", release.tag_name));
+    }
+    Ok(ServerReleaseInfo {
+        tag: release.tag_name.clone(),
+        size: server_asset(release)?.size,
+        html_url: format!("https://github.com/{SERVER_REPO}/releases/tag/{}", release.tag_name),
+    })
+}
+
+/// The latest MHServerEmu release on Crypto137's GitHub. Downloads nothing.
+#[tauri::command]
+pub async fn check_server_release() -> Result<ServerReleaseInfo, String> {
+    let release: GhRelease = get_json(&client()?, &format!("https://api.github.com/repos/{SERVER_REPO}/releases/latest")).await?;
+    server_release_info(&release)
+}
+
+/// The zip of MHServerEmu release `tag`, checked against GitHub's sha256.
+pub(crate) async fn download_server_release(tag: &str) -> Result<Vec<u8>, String> {
+    // parse_tag only passes "1.2.3" or "v1.2.3", so the tag is safe in the URL.
+    parse_tag(tag).ok_or_else(|| format!("Unexpected MHServerEmu release tag '{tag}'"))?;
+    let client = client()?;
+    let release: GhRelease = get_json(&client, &format!("https://api.github.com/repos/{SERVER_REPO}/releases/tags/{tag}")).await?;
+    server_release_info(&release)?;
+    let asset = server_asset(&release)?;
+    let zip = download(None, &client, asset, MAX_SERVER_ZIP).await?;
+    check_sha256(&zip, asset.digest.as_deref())?;
+    Ok(zip)
 }
 
 #[tauri::command]
@@ -596,6 +652,20 @@ mod tests {
             browser_download_url: format!("https://github.com/{JARVIS_REPO}/releases/download/x/{name}"),
             digest: None,
         }
+    }
+
+    #[test]
+    fn server_release_needs_one_zip_and_a_plain_tag() {
+        let mut r = rel("1.0.3", false, false, "");
+        r.assets = vec![asset("MHServerEmu-1.0.3.zip"), asset("notes.txt")];
+        let info = server_release_info(&r).unwrap();
+        assert_eq!((info.tag.as_str(), info.size), ("1.0.3", 10));
+        assert_eq!(info.html_url, format!("https://github.com/{SERVER_REPO}/releases/tag/1.0.3"));
+        r.assets.push(asset("MHServerEmu-1.0.3-linux.zip"));
+        assert!(server_release_info(&r).is_err(), "two zips");
+        let mut pre = rel("1.1.0", false, true, "");
+        pre.assets = vec![asset("MHServerEmu-1.1.0.zip")];
+        assert!(server_release_info(&pre).is_err(), "prerelease");
     }
 
     #[test]

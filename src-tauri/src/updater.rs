@@ -124,22 +124,28 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
 
-/// The newest nightly that exists, as (build date, download url). Err when the site can't be reached.
-async fn newest_build(client: &reqwest::Client, flavour: &str) -> Result<Option<(String, String)>, String> {
+/// The newest nightly that exists, as (build date, download url, size in bytes when the site
+/// gives it). Err when the site can't be reached.
+async fn newest_build(client: &reqwest::Client, flavour: &str) -> Result<Option<(String, String, Option<u64>)>, String> {
     for build_date in candidate_dates(Utc::now()) {
         let url = build_download_url(flavour, &build_date);
-        let status = client
+        let resp = client
             .get(&url)
             .header("Range", "bytes=0-0")
             .send()
             .await
-            .map_err(|e| format!("Couldn't reach nightly.link: {e}"))?
-            .status();
-        if status.is_success() {
-            return Ok(Some((build_date, url)));
+            .map_err(|e| format!("Couldn't reach nightly.link: {e}"))?;
+        if resp.status().is_success() {
+            let size = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(range_total);
+            return Ok(Some((build_date, url, size)));
         }
     }
     Ok(None)
+}
+
+/// The total from a Content-Range header such as "bytes 0-0/35123456".
+fn range_total(header: &str) -> Option<u64> {
+    header.rsplit_once('/')?.1.trim().parse().ok()
 }
 
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -582,7 +588,7 @@ async fn run_update_inner(
     }
 
     let flavour = server_flavour(app, server_exe)?;
-    let (build_date, url) = newest_build(&client()?, flavour)
+    let (build_date, url, _) = newest_build(&client()?, flavour)
         .await?
         .ok_or("No nightly build is available yet. Try again later.")?;
     if is_up_to_date(installed_build_date(server_exe).as_deref(), &build_date) {
@@ -706,7 +712,7 @@ pub async fn check_update_available(app: AppHandle, server_exe: Option<String>) 
         }
     };
     Ok(match newest_build(&client()?, flavour).await? {
-        Some((build_date, download_url)) => UpdateInfo {
+        Some((build_date, download_url, _)) => UpdateInfo {
             up_to_date: is_up_to_date(installed_build_date.as_deref(), &build_date),
             installed_build_date,
             build_date,
@@ -1026,6 +1032,123 @@ pub fn get_backups_dir(server_exe: String) -> Result<String, String> {
         .to_str()
         .ok_or_else(|| "Backups path contains invalid UTF-8".to_string())
         .map(|s| s.to_string())
+}
+
+// ── New local server ─────────────────────────────────────────────────────────
+
+/// The newest nightly for a game build, for the Set up a local server dialog.
+#[derive(Debug, Serialize)]
+pub struct NightlyInfo {
+    pub build_date: String,
+    pub size: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn check_server_nightly(version: String) -> Result<Option<NightlyInfo>, String> {
+    let flavour = nightly_flavour(Some(&version), false)?;
+    Ok(newest_build(&client()?, flavour).await?.map(|(build_date, _, size)| NightlyInfo { build_date, size }))
+}
+
+/// A folder to put a new server in: beside the game's own folder, named for the build.
+#[tauri::command]
+pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
+    let root = crate::game_data::client_game_dir(&game_exe)?.parent()?.parent()?.to_path_buf();
+    let parent = root.parent()?;
+    (1..10)
+        .map(|n| parent.join(if n == 1 { format!("MHServerEmu {version}") } else { format!("MHServerEmu {version} ({n})") }))
+        .find(|d| check_install_dir(d).is_ok())
+        .map(|d| d.to_string_lossy().into_owned())
+}
+
+/// A new server only goes into a folder that is empty or not there yet, so nothing is overwritten.
+fn check_install_dir(dir: &Path) -> Result<(), String> {
+    if !dir.is_absolute() {
+        return Err("Pick a full folder path to install to.".into());
+    }
+    if dir.exists() {
+        let mut entries = std::fs::read_dir(dir).map_err(|_| format!("{} isn't a folder.", dir.display()))?;
+        if entries.next().is_some() {
+            return Err(format!("{} isn't empty. Pick an empty or new folder.", dir.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Installs MHServerEmu into `dir` and returns the path of its MHServerEmu.exe: release `release_tag`
+/// from Crypto137's GitHub (checked against GitHub's sha256), or with no tag the newest nightly for
+/// `version` from nightly.link. Refuses a server for another game build. Shares the update lock,
+/// since both use the progress events and Cancel.
+#[tauri::command]
+pub async fn install_server(app: AppHandle, version: String, dir: String, release_tag: Option<String>) -> Result<String, String> {
+    let _lock = UpdateLock::acquire().ok_or("A server update is running. Try again when it ends.")?;
+    let flavour = nightly_flavour(Some(&version), false)?;
+    let dir = PathBuf::from(dir.trim());
+    check_install_dir(&dir)?;
+    let created = !dir.exists();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+    let zip_path = dir.join("_download.zip");
+    let staging = dir.join("_download_staging");
+
+    let result = async {
+        emit_progress(&app, "downloading", 0.0, None);
+        match &release_tag {
+            Some(tag) => {
+                let zip = crate::app_update::download_server_release(tag).await?;
+                tokio::fs::write(&zip_path, zip).await.map_err(|e| format!("Cannot save the download: {e}"))?;
+            }
+            None => {
+                let (_, url, _) = newest_build(&client()?, flavour)
+                    .await?
+                    .ok_or("No nightly build is available yet. Try again later.")?;
+                download_with_progress(&app, &url, &zip_path).await?;
+            }
+        }
+        check_cancelled()?;
+        emit_progress(&app, "extracting", 0.0, None);
+        let (a, z, st, d, v) = (app.clone(), zip_path.clone(), staging.clone(), dir.clone(), version.clone());
+        tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+            extract_zip_to(&a, &z, &st)?;
+            check_cancelled()?;
+            let source = detect_source_dir(&st)?;
+            for entry in std::fs::read_dir(&source).map_err(|e| format!("Cannot read the download: {e}"))?.flatten() {
+                std::fs::rename(entry.path(), d.join(entry.file_name()))
+                    .map_err(|e| format!("Cannot move {}: {e}", entry.file_name().to_string_lossy()))?;
+            }
+            let exe = d.join("MHServerEmu.exe");
+            if !exe.is_file() {
+                return Err("The download has no MHServerEmu.exe in it.".into());
+            }
+            match crate::versions::server_version(&exe.to_string_lossy()) {
+                Some(found) if found == v => Ok(exe),
+                Some(found) => Err(format!("That MHServerEmu is for game {found}, not {v}. Nothing was kept.")),
+                None => Err("Couldn't tell which game build that MHServerEmu is for, so it wasn't kept.".into()),
+            }
+        })
+        .await
+        .map_err(|e| format!("Install task failed: {e}"))?
+    }
+    .await;
+
+    let _ = std::fs::remove_file(&zip_path);
+    let _ = std::fs::remove_dir_all(&staging);
+    match result {
+        Ok(exe) => {
+            emit_progress(&app, "done", 100.0, None);
+            Ok(exe.to_string_lossy().into_owned())
+        }
+        Err(e) => {
+            // The folder was empty or new, so everything in it now came from this install.
+            if created {
+                let _ = std::fs::remove_dir_all(&dir);
+            } else if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+                }
+            }
+            Err(e)
+        }
+    }
 }
 
 #[cfg(test)]

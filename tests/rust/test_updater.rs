@@ -580,3 +580,21 @@ fn pruning_keeps_the_newest_automatic_backups_and_every_manual_one() {
     prune_auto_backups(&dir, 1, &[]);
     assert_eq!(ids(), [newest, manual]);
 }
+
+#[test]
+fn range_total_reads_the_size_after_the_slash() {
+    assert_eq!(range_total("bytes 0-0/35123456"), Some(35123456));
+    assert_eq!(range_total("bytes 0-0/*"), None);
+    assert_eq!(range_total("garbage"), None);
+}
+
+#[test]
+fn install_dir_must_be_absolute_and_empty_or_new() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(check_install_dir(tmp.path()).is_ok());
+    assert!(check_install_dir(&tmp.path().join("new")).is_ok());
+    assert!(check_install_dir(Path::new("relative\\dir")).is_err());
+    fs::write(tmp.path().join("file.txt"), "x").unwrap();
+    assert!(check_install_dir(tmp.path()).is_err());
+    assert!(check_install_dir(&tmp.path().join("file.txt")).is_err());
+}
