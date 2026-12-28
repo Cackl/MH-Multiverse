@@ -93,6 +93,36 @@ fn jarvis_problem_covers_each_way_jarvis_wont_run() {
 }
 
 #[test]
+fn a_manifest_profile_launches_only_with_a_working_jarvis_and_its_pak() {
+    let root = tempfile::tempdir().unwrap();
+    let game = root.path().join("Data").join("Game");
+    let win64 = root.path().join("Win64");
+    fs::create_dir_all(&game).unwrap();
+    fs::create_dir_all(&win64).unwrap();
+    for f in crate::game_data::FILES {
+        fs::write(game.join(f), b"KAPG").unwrap();
+    }
+    let mut config = AppConfig { game_exe: win64.join("MarvelHeroesOmega.exe").to_str().unwrap().into(), ..Default::default() };
+    let link = "https://tahiti.example/pak-manifest.json";
+    let mut server: Server = serde_json::from_value(serde_json::json!({ "id": "p", "name": "p", "host": "h", "email": "e", "manifest_url": link })).unwrap();
+
+    assert!(prepare(&config, &server).unwrap_err().contains("Install it in Settings"));
+    fs::write(win64.join("dinput8.dll"), b"MZ a wrapper").unwrap();
+    assert!(prepare(&config, &server).unwrap_err().contains("isn't Jarvis"));
+    fs::write(win64.join("dinput8.dll"), jarvis_dll("1.52.0.1700")).unwrap();
+    assert!(prepare(&config, &server).unwrap_err().contains("Download this server's patch pak"));
+    let pak = crate::pak_manifest::pak_name(link);
+    fs::write(game.join(&pak), b"KAPG").unwrap();
+    assert_eq!(prepare(&config, &server), Ok(Some(pak)));
+    config.launch_options.force_32bit = true;
+    assert!(prepare(&config, &server).unwrap_err().contains("32-bit"));
+
+    fs::remove_file(win64.join("dinput8.dll")).unwrap();
+    server.manifest_url.clear();
+    assert_eq!(prepare(&config, &server), Ok(None));
+}
+
+#[test]
 fn version_is_read_only_beside_the_version_line() {
     // Laid out as in 1.0.0 RC1, with ImGui's version far away.
     let build = |near: &[u8]| {
