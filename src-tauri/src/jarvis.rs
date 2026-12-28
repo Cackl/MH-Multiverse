@@ -14,6 +14,8 @@ const DLL: &str = "dinput8.dll";
 const MARKER: &[u8] = b"[Jarvis]";
 /// The About tab's version line. The compiler stores its version and commit beside it.
 const VERSION_LINE: &[u8] = b"JARVIS %s (%s";
+/// Jarvis loads plugins from this folder beside the game exe.
+const PLUGINS: &str = "Plugins";
 /// The file MHServerEmu loads as its patch pak, from its own Data/Game.
 const SERVER_PATCH_PAK: &str = "patch.sip";
 
@@ -278,7 +280,8 @@ fn sha256_of(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
-/// The files in `dir` the game loads code from: dinput8.dll.
+/// The files in `dir` the game loads code from: dinput8.dll, and the DLLs in Plugins, which Jarvis's
+/// plugin loader runs (every `*.dll` there, and its start-up code runs before a plugin can refuse itself).
 fn code_files(dir: &Path) -> Vec<GameFile> {
     let mut out = Vec::new();
     if let Ok(bytes) = std::fs::read(dir.join(DLL)) {
@@ -288,6 +291,20 @@ fn code_files(dir: &Path) -> Vec<GameFile> {
             _ => "not Jarvis".into(),
         };
         out.push(GameFile { file: DLL.into(), sha256: sha256_of(&bytes), changed: false, note });
+    }
+    let mut plugins: Vec<_> = std::fs::read_dir(dir.join(PLUGINS))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok().map(|n| (n, e.path())))
+        .filter(|(n, _)| n.to_ascii_lowercase().ends_with(".dll"))
+        .collect();
+    plugins.sort();
+    for (name, path) in plugins {
+        // A folder named *.dll fails to read, and Jarvis can't load it either.
+        if let Ok(bytes) = std::fs::read(path) {
+            out.push(GameFile { file: format!("{PLUGINS}/{name}"), sha256: sha256_of(&bytes), changed: false, note: String::new() });
+        }
     }
     out
 }

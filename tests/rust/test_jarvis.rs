@@ -226,3 +226,15 @@ fn untrusted_lists_new_and_changed_code_files_until_allowed() {
     let changed = untrusted_in(dir.path(), Some(&trusted));
     assert_eq!((changed[0].changed, changed[0].note.as_str()), (true, "not Jarvis"));
 }
+
+#[test]
+fn plugins_dlls_count_as_code_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("Plugins");
+    fs::create_dir_all(plugins.join("folder.dll")).unwrap();
+    fs::write(plugins.join("b.DLL"), b"b").unwrap();
+    fs::write(plugins.join("a.dll"), b"a").unwrap();
+    fs::write(plugins.join("off.dll.disabled"), b"x").unwrap();
+    let files: Vec<String> = untrusted_in(dir.path(), None).into_iter().map(|f| f.file).collect();
+    assert_eq!(files, ["Plugins/a.dll", "Plugins/b.DLL"]);
+}
