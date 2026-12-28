@@ -6,7 +6,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { open } from '@tauri-apps/plugin-dialog'
   import { appConfig, setServerExe, upsertServer, refreshPersistence, type Server, type UpdateProgress } from '../../lib/store'
-  import { syncAccount, validateNewAccount } from '../../lib/accountCommands'
+  import { syncAccount, validateNewAccount, validatePlayerName } from '../../lib/accountCommands'
   import { pickExe } from '../../lib/browseExe'
   import { tip } from '../../lib/tooltip'
 
@@ -25,6 +25,8 @@
   // again after the download.
   const RELEASE_BUILD = '1.52'
   let source: 'release' | 'pick' = 'pick'
+  // Only asked for a fresh release install. A picked MHServerEmu keeps the storage it has.
+  let storage: 'accounts' | 'json' = 'accounts'
   let dir = ''
   // An example beside the game, shown as the Install to placeholder. The player picks the folder.
   let dirExample = ''
@@ -82,8 +84,8 @@
     pickedJson = await invoke<boolean>('uses_json_persistence', { serverExe: exe }).catch(() => false)
   }
 
-  // A fresh MHServerEmu stores accounts in Account.db, so it needs one made for the player.
-  $: needsAccount = !(source === 'pick' && pickedExe && pickedJson)
+  // Account.db storage needs an account made for the player. JSON storage has its built-in one.
+  $: needsAccount = source === 'pick' ? !(pickedExe && pickedJson) : storage === 'accounts'
   $: canSubmit = !busy && !!version && !!gameExe && !!profileName.trim()
     && (installedExe || (source === 'pick' ? !!pickedExe : !!dir.trim() && !!release))
 
@@ -97,6 +99,9 @@
     const account = { email: email.trim(), playerName: playerName.trim(), password: password.trim() }
     if (needsAccount && !installedExe) {
       const bad = validateNewAccount(account)
+      if (bad) { error = bad; return }
+    } else if (!needsAccount && account.playerName && !installedExe) {
+      const bad = validatePlayerName(account.playerName)
       if (bad) { error = bad; return }
     }
     busy = true
@@ -116,6 +121,12 @@
         } else {
           const serverVersion = await invoke<string | null>('detect_server_version', { serverExe: exe }).catch(() => null)
           if (serverVersion && serverVersion !== version) throw `That MHServerEmu is for ${serverVersion}, and this game is ${version}.`
+        }
+        if (source === 'release' && storage === 'json') {
+          // An empty name keeps the server's default, Player. The server reads it on every start.
+          const updates: Record<string, Record<string, string>> = { PlayerManager: { UseJsonDBManager: 'true' } }
+          if (account.playerName) updates.JsonDBManager = { PlayerName: account.playerName }
+          await invoke('write_config', { serverExe: exe, updates })
         }
         const saveError = await setServerExe(exe)
         if (saveError) throw saveError
@@ -222,6 +233,24 @@
                 Pick an empty or new folder. MHServerEmu and Apache24 go in their own folders inside it.
               </div>
             </div>
+
+            <fieldset class="group" disabled={busy}>
+              <legend class="field-label">Storage</legend>
+              <label class="opt" class:selected={storage === 'accounts'}>
+                <input type="radio" bind:group={storage} value="accounts">
+                <span class="opt-text">
+                  <span class="opt-name">Account Database</span>
+                  <span class="opt-desc">Stores accounts in Account.db. Allows for multiple accounts on the one server</span>
+                </span>
+              </label>
+              <label class="opt" class:selected={storage === 'json'}>
+                <input type="radio" bind:group={storage} value="json">
+                <span class="opt-text">
+                  <span class="opt-name">Single Player JSON</span>
+                  <span class="opt-desc">Stores a built-in account in a JSON file. No specific email and password required</span>
+                </span>
+              </label>
+            </fieldset>
           {/if}
         {/if}
 
@@ -252,6 +281,11 @@
           <div class="import-note">
             <i class="note-icon">i</i>
             <span>The email doesn't need to be real. Creating the account starts the server{$appConfig.apache_auto_start ? ' and Apache' : ''}, and the first time Windows may ask whether to allow {$appConfig.apache_auto_start ? 'them' : 'it'} through the firewall. Playing on this PC works either way, but allow it if others on your network will join.</span>
+          </div>
+        {:else if source === 'release' && !installedExe}
+          <div class="form-group">
+            <label class="field-label" for="ls-json-player">Player name</label>
+            <input id="ls-json-player" type="text" bind:value={playerName} disabled={busy} placeholder="Player">
           </div>
         {/if}
 
