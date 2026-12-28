@@ -109,7 +109,7 @@ mh-multiverse/
 │       └── settings/
 │           ├── AppPanel.svelte    Settings: game installs, launch options, display, integrations
 │           │                      (overlay link/trust/flags/loot log), about
-│           ├── LinkedVersions.svelte  Settings > Game installs: an IntegrationCard per linked version with Game, Jarvis, Local server, Game data and Used by rows, Name, Custom and Remove
+│           ├── LinkedVersions.svelte  Settings > Game installs: an IntegrationCard per linked version with Game, Local server, Game data, Jarvis and Used by rows, Name, Custom and Remove
 │           └── integrations/      Integrations page building blocks
 │               ├── IntegrationCard.svelte     Collapsible card shell (title, subtitle, optional head actions); one per integration and per linked version; openCard(id) pre-opens one for deep links
 │               ├── OverlayIntegration.svelte  MarvelHeroesOmega Overlay card: folder/trust, inject toggle and Inject now, flags, loot log
@@ -351,6 +351,7 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `detect_client_version` | `game_exe: String` | `Option<String>` | `1.48` / `1.52` / `1.53` from the exe's file version (`versions.rs`) |
 | `detect_server_version` | `server_exe: String` | `Option<String>` | Same, from the version string in `MHServerEmu.dll` |
 | `missing_game_data` | `server_exe: String` | `Vec<String>` | Which of `Calligraphy.sip` and `mu_cdata.sip` the server's `Data/Game` lacks (`game_data.rs`) |
+| `get_client_dir` | `game_exe: String` | `String` | Return the client's root folder (above `Data/Game`), or the exe's own folder when that isn't found |
 | `copy_game_data` | `game_exe, server_exe` | `Vec<String>` | Copies the missing ones from the client's `Data/Game` (searched up from the game exe) through a `.part` file, never replacing one that is there. Returns the files copied |
 | `set_shutdown_config` | `shutdown: ShutdownConfig` | `()` | Set shutdown delay and broadcast message |
 | `set_keep_auto_backups` | `keep: u32` | `()` | How many automatic backups to keep, 0 keeps all |

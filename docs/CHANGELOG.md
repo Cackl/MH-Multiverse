@@ -26,6 +26,7 @@
 
 ### Settings
 - Linked Versions is now Game Installs. Each one shows its full game version, Jarvis, local server and the profiles that use it, with a "Copy from the game" button when the server is missing Calligraphy / mu_cdata.sip.
+- Folder buttons on each game install open its game and MHServerEmu folders.
 
 ### Nightly updates
 - Nightly updates must now match the sha256 GitHub lists for them. If they don't, or GitHub can't be reached, nothing is installed.

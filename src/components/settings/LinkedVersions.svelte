@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { openUrl } from '@tauri-apps/plugin-opener'
+  import { openPath, openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, gameRunning, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { fullVersion, versionMatch } from '../../lib/versionCaps'
@@ -123,6 +123,18 @@
     await save(withExes(l, next.game_exe, next.server_exe, await client(next), await server(next)))
   }
 
+  async function openDir(l: LinkedInstall, field: 'game_exe' | 'server_exe') {
+    error = ''
+    try {
+      await openPath(field === 'game_exe'
+        ? await invoke<string>('get_client_dir', { gameExe: l.game_exe })
+        : await invoke<string>('get_config_dir', { serverExe: l.server_exe }))
+    } catch (e) {
+      error = String(e)
+      errorId = l.id
+    }
+  }
+
   async function add() {
     const l = newLinked(crypto.randomUUID(), $appConfig.launch_options.no_steam)
     openCard(`linked-${l.id}`)
@@ -192,6 +204,13 @@
         {/if}
       </div>
       <div class="field-value path-value row-path" use:tip={l.game_exe}><bdi>{l.game_exe || 'Not set'}</bdi></div>
+      {#if l.game_exe}
+        <button class="btn-icon" aria-label="Open game folder" use:tip={'Open game folder'} on:click={() => openDir(l, 'game_exe')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+        </button>
+      {/if}
       {#if !locked}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'game_exe')}>Browse</button>{/if}
     </div>
 
@@ -207,6 +226,38 @@
           <Dropdown label="Version" value={l.version} options={VERSIONS.map(v => ({ value: v, label: v }))}
             onChange={(version) => save({ ...l, version })} --dd-width="100%" />
         </div>
+      </div>
+    {/if}
+
+    <div class="row">
+      <div class="row-text">
+        <span class="name-line">
+          <span class="row-name">Local server</span>
+          <button class="info-btn" aria-label="About Local server" use:tip={'The MHServerEmu this install runs when you host your own server.'}>?</button>
+        </span>
+      </div>
+      <div class="field-value path-value row-path" use:tip={l.server_exe}><bdi>{l.server_exe || 'None'}</bdi></div>
+      {#if l.server_exe}
+        <button class="btn-icon" aria-label="Open MHServerEmu folder" use:tip={'Open MHServerEmu folder'} on:click={() => openDir(l, 'server_exe')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+        </button>
+      {/if}
+      {#if !locked}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
+    </div>
+
+    {#if l.server_exe && missingData[l.server_exe]?.length}
+      <div class="row">
+        <div class="row-text">
+          <span class="row-name">Game data</span>
+          <span class="row-desc warn">Missing {missingData[l.server_exe].join(' and ')}</span>
+        </div>
+        <button class="btn btn-sm btn-outline" on:click={() => copyGameData(l)}
+          disabled={!l.game_exe || copying === l.server_exe || i.match === 'mismatch'}
+          use:tip={!l.game_exe ? 'Set the game first' : i.match === 'mismatch' ? "The game and server versions don't match" : ''}>
+          {copying === l.server_exe ? 'Copying' : 'Copy from the game'}
+        </button>
       </div>
     {/if}
 
@@ -253,31 +304,6 @@
         {:else if checkError}
           <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe, true)}>Check again</button>
         {/if}
-      </div>
-    {/if}
-
-    <div class="row">
-      <div class="row-text">
-        <span class="name-line">
-          <span class="row-name">Local server</span>
-          <button class="info-btn" aria-label="About Local server" use:tip={'The MHServerEmu this install runs when you host your own server.'}>?</button>
-        </span>
-      </div>
-      <div class="field-value path-value row-path" use:tip={l.server_exe}><bdi>{l.server_exe || 'None'}</bdi></div>
-      {#if !locked}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
-    </div>
-
-    {#if l.server_exe && missingData[l.server_exe]?.length}
-      <div class="row">
-        <div class="row-text">
-          <span class="row-name">Game data</span>
-          <span class="row-desc warn">Missing {missingData[l.server_exe].join(' and ')}</span>
-        </div>
-        <button class="btn btn-sm btn-outline" on:click={() => copyGameData(l)}
-          disabled={!l.game_exe || copying === l.server_exe || i.match === 'mismatch'}
-          use:tip={!l.game_exe ? 'Set the game first' : i.match === 'mismatch' ? "The game and server versions don't match" : ''}>
-          {copying === l.server_exe ? 'Copying' : 'Copy from the game'}
-        </button>
       </div>
     {/if}
 
@@ -355,6 +381,7 @@
   .name-line { display: flex; align-items: center; gap: 6px; }
   .name-line .info-btn { display: inline-flex; }
   .row-control { width: 220px; flex-shrink: 0; }
+  .row .btn-icon { flex-shrink: 0; }
   /* The shared path field, so paths can be selected and copied. */
   /* Right to left, so a long path is cut at the drive and the exe stays in view. <bdi> keeps the path's own order. */
   .row-path { flex: 0 1 420px; min-width: 0; direction: rtl; }

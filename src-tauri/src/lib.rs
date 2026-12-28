@@ -190,6 +190,7 @@ pub fn run() {
             config::delete_linked,
             versions::detect_server_version,
             versions::detect_client_version,
+            game_data::get_client_dir,
             game_data::missing_game_data,
             game_data::copy_game_data,
             jarvis::jarvis_status,
