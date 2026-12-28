@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ADD_PAK, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, gameFilesPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -58,5 +58,22 @@ describe('manifestState', () => {
   it('says Launch keeps the old copy when the manifest is unreachable', () => {
     expect(manifestState({ ...c, error: "Can't reach example.com." }).download).toBe(false)
     expect(manifestState({ ...c, have: 5, error: "Can't reach example.com." }).text).toBe("Can't reach example.com. Launch uses the copy you have.")
+  })
+})
+
+describe('gameFilesPrompt', () => {
+  it('lists new and changed files apart, with what each one is', () => {
+    const one = gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: false, note: 'Jarvis 1.0.0-96ff754' }])
+    expect(one.title).toBe('New File Found')
+    expect(one.message).toMatch(/^New:\n- `dinput8\.dll` \(Jarvis 1\.0\.0-96ff754\)\n\nMultiverse didn't add or update this file\./)
+    expect(one.note).toContain('can do anything the game can')
+    const two = gameFilesPrompt([
+      { file: 'dinput8.dll', sha256: 'a', changed: true, note: 'not Jarvis' },
+      { file: 'Plugins/x.dll', sha256: 'b', changed: false, note: '' },
+    ])
+    expect(two.title).toBe('New and Changed Files Found')
+    expect(two.message).toMatch(/^New:\n- `Plugins\\x\.dll`\n\nChanged:\n- `dinput8\.dll` \(not Jarvis\)\n\nMultiverse didn't add or update these files/)
+    expect(gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: true, note: '' }]).title).toBe('Changed File Found')
+    expect(two.message + two.note).not.toMatch(/[;\u2014]/)
   })
 })

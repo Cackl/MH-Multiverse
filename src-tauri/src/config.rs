@@ -211,6 +211,10 @@ pub struct AppConfig {
     /// The app version that last loaded this file. A different one makes a .bak first.
     #[serde(default)]
     pub app_version: String,
+    /// Code files the player allowed in each game folder (lowercased path), file -> sha256.
+    /// Launch asks about any other (`jarvis::untrusted`).
+    #[serde(default)]
+    pub trusted_game_files: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
 }
 
 impl Default for AppConfig {
@@ -233,6 +237,7 @@ impl Default for AppConfig {
             advanced_data: false,
             apache_auto_start: true,
             app_version: String::new(),
+            trusted_game_files: Default::default(),
         }
     }
 }

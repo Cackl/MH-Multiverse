@@ -1,12 +1,13 @@
 //! Jarvis, Crypto137's client mod: a dinput8.dll beside the game exe. Detection, install and
 //! remove, the patch pak a launch passes, and the login checks a local server will make.
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::config::{AppConfig, Server};
+use crate::config::{load_config, save_config, AppConfig, Server};
 
 const DLL: &str = "dinput8.dll";
 /// The tag every Jarvis build writes its log lines with.
@@ -254,6 +255,99 @@ fn sync_local_pak(server_game: &Path, client_game: &Path, name: &str) -> Result<
         })?;
     }
     Ok(true)
+}
+
+// ── Game folder trust ────────────────────────────────────────────────────────
+
+/// A file the game loads code from that the player hasn't allowed, or that changed since.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct GameFile {
+    /// Relative to the folder of the exe that runs, with forward slashes.
+    pub file: String,
+    pub sha256: String,
+    /// Allowed before, with other contents.
+    #[serde(default)]
+    pub changed: bool,
+    /// What it is, when Multiverse can tell: "Jarvis 1.0.0-96ff754" or "not Jarvis".
+    #[serde(default)]
+    pub note: String,
+}
+
+fn sha256_of(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
+/// The files in `dir` the game loads code from: dinput8.dll.
+fn code_files(dir: &Path) -> Vec<GameFile> {
+    let mut out = Vec::new();
+    if let Ok(bytes) = std::fs::read(dir.join(DLL)) {
+        let note = match status_of(&bytes) {
+            DllStatus::Jarvis { version: Some(v), .. } => format!("Jarvis {v}"),
+            DllStatus::Jarvis { .. } => "Jarvis".into(),
+            _ => "not Jarvis".into(),
+        };
+        out.push(GameFile { file: DLL.into(), sha256: sha256_of(&bytes), changed: false, note });
+    }
+    out
+}
+
+/// The code files in `dir` that `trusted` (file -> sha256) doesn't have with the same contents.
+fn untrusted_in(dir: &Path, trusted: Option<&BTreeMap<String, String>>) -> Vec<GameFile> {
+    code_files(dir)
+        .into_iter()
+        .filter_map(|mut f| match trusted.and_then(|t| t.get(&f.file)) {
+            Some(h) if *h == f.sha256 => None,
+            Some(_) => {
+                f.changed = true;
+                Some(f)
+            }
+            None => Some(f),
+        })
+        .collect()
+}
+
+/// Windows paths ignore case, so the record's key does too.
+fn trust_key(dir: &Path) -> String {
+    dir.to_string_lossy().to_lowercase()
+}
+
+/// The folder of the exe Launch runs, which is where the game loads these files from.
+fn running_dir(config: &AppConfig) -> Option<PathBuf> {
+    let exe = crate::launcher::resolve_exe(config.game_exe.trim(), config.launch_options.force_32bit);
+    Path::new(&exe).parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf)
+}
+
+/// Code files the game would load that the player hasn't allowed. Launch refuses while there are any.
+pub(crate) fn untrusted(config: &AppConfig) -> Vec<GameFile> {
+    running_dir(config).map_or_else(Vec::new, |d| untrusted_in(&d, config.trusted_game_files.get(&trust_key(&d))))
+}
+
+#[tauri::command(async)]
+pub fn check_game_files(app: tauri::AppHandle) -> Vec<GameFile> {
+    untrusted(&load_config(&app))
+}
+
+/// Allows the files the player was shown, by the contents they were shown with. A file that changed
+/// again since is still refused.
+#[tauri::command]
+pub fn trust_game_files(app: tauri::AppHandle, files: Vec<GameFile>) -> Result<(), String> {
+    let mut config = load_config(&app);
+    let dir = running_dir(&config).ok_or("Set the client first.")?;
+    let record = config.trusted_game_files.entry(trust_key(&dir)).or_default();
+    for f in files {
+        record.insert(f.file, f.sha256);
+    }
+    save_config(&app, &config)
+}
+
+/// Allows the dinput8.dll Install just wrote, since the player clicked Install for it.
+pub(crate) fn trust_installed(app: &tauri::AppHandle, game_exe: &str) -> Result<(), String> {
+    let path = dll_path(game_exe);
+    let (Some(dir), Ok(bytes)) = (path.parent(), std::fs::read(&path)) else { return Ok(()) };
+    let mut config = load_config(app);
+    config.trusted_game_files.entry(trust_key(dir)).or_default().insert(DLL.into(), sha256_of(&bytes));
+    save_config(app, &config)
 }
 
 // ── Login checks ─────────────────────────────────────────────────────────────

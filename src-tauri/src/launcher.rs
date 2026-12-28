@@ -179,7 +179,7 @@ pub fn normalize_host(raw: String) -> String {
 /// Same rule as the Overlay launcher: the client ships `Binaries\Win64` and
 /// `Binaries\Win32` side by side; use the sibling exe in the other folder when
 /// 32-bit is forced. Falls back to the chosen exe if the layout doesn't match.
-fn resolve_exe(exe: &str, force_32bit: bool) -> String {
+pub(crate) fn resolve_exe(exe: &str, force_32bit: bool) -> String {
     if !force_32bit {
         return exe.to_string();
     }
@@ -226,6 +226,11 @@ pub async fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(),
         .find(|s| s.id == server_id)
         .ok_or_else(|| format!("Server not found: {server_id}"))?
         .clone();
+
+    // The Launch button asks about these first, so this only catches a file that changed since.
+    if !crate::jarvis::untrusted(&config).is_empty() {
+        return Err("A file the game loads changed since you allowed it. Press Launch again to check it.".into());
+    }
 
     // May copy the server's patch.sip to the client, so off the async runtime.
     let patch_pak = {

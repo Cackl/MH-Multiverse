@@ -195,6 +195,8 @@ pub fn run() {
             game_data::copy_game_data,
             jarvis::jarvis_status,
             jarvis::remove_jarvis,
+            jarvis::check_game_files,
+            jarvis::trust_game_files,
             jarvis::list_patch_paks,
             pak_manifest::check_pak_manifest,
             pak_manifest::download_manifest_pak,

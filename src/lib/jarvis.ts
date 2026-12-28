@@ -86,5 +86,30 @@ export function pakOptions(paks: string[], saved: string): { value: string, labe
   ]
 }
 
+/** What `check_game_files` returns: a DLL the game loads that the player hasn't allowed, or that changed since. */
+export interface GameFile {
+  /** Relative to the game exe's folder, with forward slashes. */
+  file: string
+  sha256: string
+  changed: boolean
+  /** "Jarvis 1.0.0-96ff754", "not Jarvis", or empty. */
+  note: string
+}
+
+/** The Launch dialog for game files the player hasn't allowed, new ones and changed ones listed apart. */
+export function gameFilesPrompt(files: GameFile[]): { title: string, message: string, note: string } {
+  const one = files.length === 1
+  const fresh = files.filter(f => !f.changed)
+  const changed = files.filter(f => f.changed)
+  const list = (fs: GameFile[]) => fs.map(f => `- \`${f.file.replace(/\//g, '\\')}\`${f.note ? ` (${f.note})` : ''}`).join('\n')
+  const sections = [fresh.length ? `New:\n${list(fresh)}` : '', changed.length ? `Changed:\n${list(changed)}` : ''].filter(Boolean)
+  const what = !changed.length ? 'New' : !fresh.length ? 'Changed' : 'New and Changed'
+  return {
+    title: `${what} ${one ? 'File' : 'Files'} Found`,
+    message: `${sections.join('\n\n')}\n\nMultiverse didn't add or update ${one ? 'this file' : 'these files'}. Allow only if you trust where ${one ? 'it' : 'they'} came from.`,
+    note: `The game loads ${one ? 'this file' : 'these files'} at start, and ${one ? 'it' : 'they'} can do anything the game can on this PC.`,
+  }
+}
+
 /** Jarvis's releases page, for the GitHub button before a release has been checked. */
 export const JARVIS_RELEASES = 'https://github.com/Crypto137/Jarvis/releases'

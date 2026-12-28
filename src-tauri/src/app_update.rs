@@ -508,7 +508,7 @@ pub async fn check_jarvis_release(game_exe: String) -> Result<JarvisReleaseInfo,
 /// for this client: the zip from Crypto137's GitHub, checked against GitHub's sha256. `version` is the
 /// linked version's, for a client whose own can't be detected. Only from a click.
 #[tauri::command]
-pub async fn install_jarvis_release(game_exe: String, version: String, tag: String) -> Result<crate::jarvis::DllStatus, String> {
+pub async fn install_jarvis_release(app: AppHandle, game_exe: String, version: String, tag: String) -> Result<crate::jarvis::DllStatus, String> {
     // parse_tag only passes "1.2.3" or "v1.2.3", so the tag is safe in the URL.
     parse_tag(&tag).ok_or_else(|| format!("Unexpected Jarvis release tag '{tag}'"))?;
     let client = client()?;
@@ -518,9 +518,14 @@ pub async fn install_jarvis_release(game_exe: String, version: String, tag: Stri
     let asset = jarvis_asset(&release)?;
     let zip = download(None, &client, asset, MAX_JARVIS_ZIP).await?;
     check_sha256(&zip, asset.digest.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || crate::jarvis::install_bytes(&game_exe, &version, zip))
-        .await
-        .map_err(|e| e.to_string())?
+    let status = tauri::async_runtime::spawn_blocking({
+        let game_exe = game_exe.clone();
+        move || crate::jarvis::install_bytes(&game_exe, &version, zip)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    crate::jarvis::trust_installed(&app, &game_exe)?;
+    Ok(status)
 }
 
 // ── MHServerEmu releases ─────────────────────────────────────────────────────

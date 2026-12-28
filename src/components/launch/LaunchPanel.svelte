@@ -15,8 +15,9 @@
     appConfig, activeServerId,
     selectServer, deleteServer, guideRequested,
     gameRunning, overlayStatus, overlayInject, type OverlayStatus, activeTab, settingsSection,
-    serverRunning, activateLinked, type Server
+    serverRunning, activateLinked, askConfirm, type Server
   } from '../../lib/store'
+  import { gameFilesPrompt, type GameFile } from '../../lib/jarvis'
   import { ensureServerReady } from '../../lib/accountCommands'
   import { tip } from '../../lib/tooltip'
   import ServerModal from './ServerModal.svelte'
@@ -138,6 +139,12 @@
         await activateLinked(target.id)
         // Unsaved edits were kept.
         if (get(appConfig).active_linked_id !== target.id) return
+      }
+      // DLLs in the game folder the player hasn't allowed. Launch refuses them until allowed here.
+      const files = await invoke<GameFile[]>('check_game_files')
+      if (files.length) {
+        if (!await askConfirm({ ...gameFilesPrompt(files), okLabel: 'Allow and launch', cancelLabel: 'Cancel' })) return
+        await invoke('trust_game_files', { files })
       }
       if (profile.is_local && profile.start_server && get(appConfig).server_exe && !get(serverRunning)) {
         startingServer.set(true)

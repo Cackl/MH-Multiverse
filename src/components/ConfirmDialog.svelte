@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openUrl } from '@tauri-apps/plugin-opener'
   import { confirmRequest } from '../lib/store'
 
   let stayBtn: HTMLButtonElement | undefined
@@ -24,7 +25,13 @@
       <div class="confirm-header">
         <span id="confirm-title" class="confirm-title">{$confirmRequest.title}</span>
       </div>
-      <p id="confirm-message" class="confirm-message">{$confirmRequest.message}</p>
+      <div class="confirm-body">
+        <!-- Odd parts were between backticks: a link when it starts with https://, else code. -->
+        <p id="confirm-message" class="confirm-message">{#each $confirmRequest.message.split('`') as part, i}{#if i % 2 && part.startsWith('https://')}<button type="button" class="link" on:click={() => openUrl(part)}>{part.slice(8)}</button>{:else if i % 2}<code>{part}</code>{:else}{part}{/if}{/each}</p>
+        {#if $confirmRequest.note}
+          <div class="import-note"><i class="note-icon">i</i>{$confirmRequest.note}</div>
+        {/if}
+      </div>
       <div class="confirm-footer">
         <button class="btn btn-sm btn-outline" bind:this={stayBtn} on:click={() => answer(false)}>
           {$confirmRequest.cancelLabel}
@@ -65,12 +72,39 @@
     color: var(--text-0);
   }
 
+  .confirm-body {
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .confirm-message .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .confirm-message .link:hover { text-decoration: underline; }
+
+  .confirm-message code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 4px;
+    background: var(--bg-3);
+    border-radius: var(--radius-sm);
+    color: var(--text-0);
+    overflow-wrap: anywhere;
+  }
+
   .confirm-message {
     margin: 0;
-    padding: 18px 16px;
     font-size: 12px;
     line-height: 1.5;
     color: var(--text-1);
+    white-space: pre-line;
   }
 
   .confirm-footer {
