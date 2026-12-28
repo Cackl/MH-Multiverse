@@ -35,13 +35,13 @@ export interface JarvisRelease {
 }
 
 /** The dialog before a Jarvis download. `replacing` when the folder already has a Jarvis. */
-export function jarvisInstallPrompt(r: JarvisRelease, gameExe: string, replacing: boolean): { title: string, message: string, note: string } {
+export function jarvisInstallPrompt(r: JarvisRelease, gameExe: string, replacing: boolean): { title: string, message: string, note?: string } {
   const folder = gameExe.replace(/[\\/][^\\/]*$/, '')
   return {
     title: replacing ? `Update Jarvis to ${r.latest}?` : `Install Jarvis ${r.latest}?`,
     message: `Downloads Jarvis ${r.latest} (${formatSize(r.size)}) from \`https://github.com/Crypto137/Jarvis\` and checks it against GitHub's sha256.\n\n` +
       `${replacing ? 'Replaces' : 'Puts'} \`dinput8.dll\` in \`${folder}\``,
-    note: 'The game loads it at start, and it can do anything the game can on this PC.',
+    note: replacing ? "If your Jarvis came from a server's own download, this replaces it with Crypto137's version." : undefined,
   }
 }
 

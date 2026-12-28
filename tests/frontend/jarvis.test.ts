@@ -107,13 +107,15 @@ describe('gameFilesPrompt', () => {
 
 describe('jarvisInstallPrompt', () => {
   const r: JarvisRelease = { tag: '1.0.0', latest: '1.0.0', installed: null, update_available: false, size: 1_300_000, html_url: '' }
-  it('names the file, the site, the folder and what it can do', () => {
+  it('names the file, the site and the folder, and warns when it replaces a Jarvis', () => {
     const p = jarvisInstallPrompt(r, 'D:\\MHO\\UnrealEngine3\\Binaries\\Win64\\MarvelHeroesOmega.exe', false)
     expect(p.title).toBe('Install Jarvis 1.0.0?')
     expect(p.message).toContain('`https://github.com/Crypto137/Jarvis`')
     expect(p.message).toContain('Puts `dinput8.dll` in `D:\\MHO\\UnrealEngine3\\Binaries\\Win64`')
-    expect(p.note).toContain('can do anything the game can')
+    expect(p.note).toBeUndefined()
     expect(p.message).not.toMatch(/[;\u2014]/)
-    expect(jarvisInstallPrompt(r, 'C:/g/x.exe', true).title).toBe('Update Jarvis to 1.0.0?')
+    const update = jarvisInstallPrompt(r, 'C:/g/x.exe', true)
+    expect(update.title).toBe('Update Jarvis to 1.0.0?')
+    expect(update.note).toBe("If your Jarvis came from a server's own download, this replaces it with Crypto137's version.")
   })
 })

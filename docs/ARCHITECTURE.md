@@ -922,8 +922,8 @@ Settings → Game installs (once per client per session, when the page opens), o
     → refuse a draft, prerelease or non-X.Y.Z tag, or a release without exactly one Jarvis*.zip
     → JarvisReleaseInfo { tag, latest, size, update_available }   (downloads nothing)
   Install / Update button   (tooltip: "<size> from github.com/Crypto137/Jarvis", off while the game runs)
-    → confirmInstall: version, size, https://github.com/Crypto137/Jarvis, the game folder, and that the
-      game loads it at start with the game's access to the PC. Cancel stops here
+    → confirmInstall: version, size, https://github.com/Crypto137/Jarvis, the game folder, and on
+      Update that a server's own Jarvis would be replaced. Cancel stops here
 
 install_jarvis_release(game_exe, version, tag)
   → re-fetch release by tag from Crypto137/Jarvis (never a URL from the frontend)
