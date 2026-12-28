@@ -284,16 +284,26 @@ fn sha256_of(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
-/// `*.dll` files directly in `dir`, sorted. A folder named *.dll is left out, since it can't be read
-/// or loaded.
-fn dlls_in(dir: &Path) -> Vec<(String, PathBuf)> {
+fn is_dll(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".dll")
+}
+
+/// Whether Jarvis's "*.dll" search can find this name. Windows also matches short names (X~1.DLL), which
+/// keep three letters of the extension and no spaces, so "x.dll_old" loads and "x.dll.disabled" doesn't.
+fn is_plugin(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| ext.replace(' ', "").to_ascii_lowercase().starts_with("dll"))
+}
+
+/// Files directly in `dir` whose name `matches`, sorted. A folder named *.dll is left out, since it can't
+/// be read or loaded.
+fn dlls_in(dir: &Path, matches: fn(&str) -> bool) -> Vec<(String, PathBuf)> {
     let mut dlls: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.path().is_file())
         .filter_map(|e| e.file_name().into_string().ok().map(|n| (n, e.path())))
-        .filter(|(n, _)| n.to_ascii_lowercase().ends_with(".dll"))
+        .filter(|(n, _)| matches(n))
         .collect();
     dlls.sort();
     dlls
@@ -317,9 +327,9 @@ fn code_files(dir: &Path) -> Vec<GameFile> {
         let bytes = std::fs::read(path).ok()?;
         Some(GameFile { file, sha256: sha256_of(&bytes), changed: false, note: String::new() })
     };
-    out.extend(dlls_in(dir).into_iter().filter(|(n, _)| !n.eq_ignore_ascii_case(DLL) && !is_stock(n)).filter_map(|(n, p)| read(n, p)));
-    out.extend(dlls_in(&dir.join(WEB_HELPER)).into_iter().filter(|(n, _)| !is_stock(n)).filter_map(|(n, p)| read(format!("{WEB_HELPER}/{n}"), p)));
-    out.extend(dlls_in(&dir.join(PLUGINS)).into_iter().filter_map(|(n, p)| read(format!("{PLUGINS}/{n}"), p)));
+    out.extend(dlls_in(dir, is_dll).into_iter().filter(|(n, _)| !n.eq_ignore_ascii_case(DLL) && !is_stock(n)).filter_map(|(n, p)| read(n, p)));
+    out.extend(dlls_in(&dir.join(WEB_HELPER), is_dll).into_iter().filter(|(n, _)| !is_stock(n)).filter_map(|(n, p)| read(format!("{WEB_HELPER}/{n}"), p)));
+    out.extend(dlls_in(&dir.join(PLUGINS), is_plugin).into_iter().filter_map(|(n, p)| read(format!("{PLUGINS}/{n}"), p)));
     out
 }
 

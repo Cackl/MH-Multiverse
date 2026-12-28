@@ -267,8 +267,12 @@ fn plugins_dlls_count_as_code_files() {
     fs::write(plugins.join("b.DLL"), b"b").unwrap();
     fs::write(plugins.join("a.dll"), b"a").unwrap();
     fs::write(plugins.join("off.dll.disabled"), b"x").unwrap();
+    // Windows matches this to Jarvis's "*.dll" by its short name (C~1.DLL).
+    fs::write(plugins.join("c.dll_old"), b"c").unwrap();
+    // Beside the exe a DLL loads by its exact name, so this one never does.
+    fs::write(dir.path().join("version.dll_old"), b"x").unwrap();
     let files: Vec<String> = untrusted_in(dir.path(), None).into_iter().map(|f| f.file).collect();
-    assert_eq!(files, ["Plugins/a.dll", "Plugins/b.DLL"]);
+    assert_eq!(files, ["Plugins/a.dll", "Plugins/b.DLL", "Plugins/c.dll_old"]);
 }
 
 #[test]
