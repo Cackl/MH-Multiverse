@@ -357,9 +357,9 @@ const STOCK_DLLS: &[&str] = &[
     "steam_api.dll", "steam_api64.dll", "tbbmalloc.dll", "widevinecdmadapter.dll",
 ];
 
-/// Records stock DLLs beside the exe and the web helper that have no record yet, without asking: a stock client ships
-/// about 30 the player can't judge. Any other DLL there is asked about, and so is a change to one
-/// already recorded. Returns whether the config changed.
+/// Records the stock DLLs beside the exe and the web helper the first time a folder is checked, without asking: a stock
+/// client ships about 30 the player can't judge. After that a new DLL is asked about even under a stock name, and so is
+/// any other DLL and a change to one already recorded. Returns whether the config changed.
 fn is_stock(file: &str) -> bool {
     let name = file.strip_prefix(&format!("{WEB_HELPER}/")).unwrap_or(file);
     !name.contains('/') && STOCK_DLLS.contains(&name.to_ascii_lowercase().as_str())
@@ -367,6 +367,10 @@ fn is_stock(file: &str) -> bool {
 
 fn record_stock_dlls(config: &mut AppConfig, dir: &Path) -> bool {
     let record = config.trusted_game_files.entry(trust_key(dir)).or_default();
+    // First check only. A Jarvis install records dinput8.dll before it, so look for stock names, not an empty record.
+    if record.keys().any(|f| is_stock(f)) {
+        return false;
+    }
     let mut changed = false;
     for f in code_files(dir) {
         if is_stock(&f.file) && !record.contains_key(&f.file) {
