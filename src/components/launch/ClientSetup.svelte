@@ -12,7 +12,7 @@
   import { open } from '@tauri-apps/plugin-dialog'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, MANIFEST_LINKS, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
+  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -206,7 +206,7 @@
     </div>
   {/if}
 
-  {#if !server.is_local && ((MANIFEST_LINKS && hasJarvis) || server.manifest_url)}
+  {#if !server.is_local && (hasJarvis || server.manifest_url)}
     <div class="row">
       <div class="row-text">
         <span class="name-line">

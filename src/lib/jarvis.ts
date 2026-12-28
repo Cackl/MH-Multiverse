@@ -61,10 +61,6 @@ export function formatSize(bytes: number): string {
   return bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} KB`
 }
 
-/** Pak manifest links show only in dev builds until servers publish manifests. A profile that
- *  already has a link shows it in any build. */
-export const MANIFEST_LINKS = import.meta.env.DEV
-
 /** What `check_pak_manifest` returns for a profile with a manifest link. */
 export interface PakCheck {
   /** Size of this server's copy in the client, null when there is none. */
