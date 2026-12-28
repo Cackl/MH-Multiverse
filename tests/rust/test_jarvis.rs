@@ -240,3 +240,36 @@ fn plugins_dlls_count_as_code_files() {
     let files: Vec<String> = untrusted_in(dir.path(), None).into_iter().map(|f| f.file).collect();
     assert_eq!(files, ["Plugins/a.dll", "Plugins/b.DLL"]);
 }
+
+#[test]
+fn stock_dlls_beside_the_exe_are_recorded_silently_and_others_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("steam_api64.dll"), b"stock").unwrap();
+    fs::write(dir.path().join("version.dll"), b"proxy").unwrap();
+    fs::write(dir.path().join("dinput8.dll"), jarvis_dll("1.52.0.1700")).unwrap();
+    fs::create_dir_all(dir.path().join("Plugins")).unwrap();
+    fs::write(dir.path().join("Plugins").join("p.dll"), b"plugin").unwrap();
+    // A stock name in Plugins is still a plugin, so it's asked about.
+    fs::write(dir.path().join("Plugins").join("libcef.dll"), b"plugin").unwrap();
+    fs::create_dir_all(dir.path().join("GazillionWebHelper")).unwrap();
+    fs::write(dir.path().join("GazillionWebHelper").join("libcef.dll"), b"stock").unwrap();
+    fs::write(dir.path().join("GazillionWebHelper").join("version.dll"), b"proxy").unwrap();
+    fs::write(dir.path().join("readme.txt"), b"not code").unwrap();
+    let listed = |c: &AppConfig| -> Vec<(String, bool)> {
+        untrusted_in(dir.path(), c.trusted_game_files.get(&trust_key(dir.path()))).into_iter().map(|f| (f.file, f.changed)).collect()
+    };
+    let new = |f: &str| (f.to_string(), false);
+
+    let mut config = AppConfig::default();
+    assert!(record_stock_dlls(&mut config, dir.path()));
+    // Only the stock names are recorded. Jarvis, the unknown proxies and the plugins are asked about.
+    assert_eq!(
+        listed(&config),
+        [new("dinput8.dll"), new("version.dll"), new("GazillionWebHelper/version.dll"), new("Plugins/libcef.dll"), new("Plugins/p.dll")]
+    );
+    assert!(!record_stock_dlls(&mut config, dir.path()), "nothing new to record");
+
+    fs::write(dir.path().join("steam_api64.dll"), b"swapped").unwrap();
+    assert!(!record_stock_dlls(&mut config, dir.path()));
+    assert!(listed(&config).contains(&("steam_api64.dll".to_string(), true)));
+}

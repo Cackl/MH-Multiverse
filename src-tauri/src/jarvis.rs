@@ -16,6 +16,9 @@ const MARKER: &[u8] = b"[Jarvis]";
 const VERSION_LINE: &[u8] = b"JARVIS %s (%s";
 /// Jarvis loads plugins from this folder beside the game exe.
 const PLUGINS: &str = "Plugins";
+/// The in-game browser's process, started by the game from this folder beside the exe. A DLL in it
+/// loads into that process.
+const WEB_HELPER: &str = "GazillionWebHelper";
 /// The file MHServerEmu loads as its patch pak, from its own Data/Game.
 const SERVER_PATCH_PAK: &str = "patch.sip";
 
@@ -281,8 +284,44 @@ fn sha256_of(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
-/// The files in `dir` the game loads code from: dinput8.dll, and the DLLs in Plugins, which Jarvis's
-/// plugin loader runs (every `*.dll` there, and its start-up code runs before a plugin can refuse itself).
+/// Hashes already taken this session, by path, with the size and modified time they were taken at.
+/// The stock DLLs come to about 150 MB, so Launch only rehashes a file when either changed. A swap that
+/// also copies the old modified time back would get past this within one session, but a program that
+/// can do that can as easily edit the trust record in multiverse.json.
+static HASHES: std::sync::Mutex<BTreeMap<PathBuf, (u64, std::time::SystemTime, String)>> = std::sync::Mutex::new(BTreeMap::new());
+
+fn cached_sha256(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    let (len, modified) = (meta.len(), meta.modified().ok()?);
+    let mut hashes = HASHES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((l, m, h)) = hashes.get(path) {
+        if *l == len && *m == modified {
+            return Some(h.clone());
+        }
+    }
+    let sha256 = sha256_of(&std::fs::read(path).ok()?);
+    hashes.insert(path.to_path_buf(), (len, modified, sha256.clone()));
+    Some(sha256)
+}
+
+/// `*.dll` files directly in `dir`, sorted. A folder named *.dll is left out, since it can't be read
+/// or loaded.
+fn dlls_in(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut dlls: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok().map(|n| (n, e.path())))
+        .filter(|(n, _)| n.to_ascii_lowercase().ends_with(".dll"))
+        .collect();
+    dlls.sort();
+    dlls
+}
+
+/// The files in `dir` the game loads code from: dinput8.dll, the other DLLs beside the exe (a proxy
+/// like version.dll loads the same way), those beside the web helper exe, and the DLLs in Plugins, which Jarvis's plugin loader runs
+/// (every `*.dll` there, and its start-up code runs before a plugin can refuse itself).
 fn code_files(dir: &Path) -> Vec<GameFile> {
     let mut out = Vec::new();
     if let Ok(bytes) = std::fs::read(dir.join(DLL)) {
@@ -293,21 +332,49 @@ fn code_files(dir: &Path) -> Vec<GameFile> {
         };
         out.push(GameFile { file: DLL.into(), sha256: sha256_of(&bytes), changed: false, note });
     }
-    let mut plugins: Vec<_> = std::fs::read_dir(dir.join(PLUGINS))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok().map(|n| (n, e.path())))
-        .filter(|(n, _)| n.to_ascii_lowercase().ends_with(".dll"))
-        .collect();
-    plugins.sort();
-    for (name, path) in plugins {
-        // A folder named *.dll fails to read, and Jarvis can't load it either.
-        if let Ok(bytes) = std::fs::read(path) {
-            out.push(GameFile { file: format!("{PLUGINS}/{name}"), sha256: sha256_of(&bytes), changed: false, note: String::new() });
+    let read = |file: String, path: PathBuf| {
+        cached_sha256(&path).map(|sha256| GameFile { file, sha256, changed: false, note: String::new() })
+    };
+    out.extend(dlls_in(dir).into_iter().filter(|(n, _)| !n.eq_ignore_ascii_case(DLL)).filter_map(|(n, p)| read(n, p)));
+    out.extend(dlls_in(&dir.join(WEB_HELPER)).into_iter().filter_map(|(n, p)| read(format!("{WEB_HELPER}/{n}"), p)));
+    out.extend(dlls_in(&dir.join(PLUGINS)).into_iter().filter_map(|(n, p)| read(format!("{PLUGINS}/{n}"), p)));
+    out
+}
+
+/// DLLs the stock 1.48, 1.52 and 1.53 clients ship in Win64 and Win32, and in their GazillionWebHelper
+/// (lowercase, all already among the first). Game builds never change, so this list doesn't either.
+const STOCK_DLLS: &[&str] = &[
+    "apex_clothingchecked_x64.dll", "apex_clothingchecked_x86.dll", "apex_clothinggpuchecked_x64.dll",
+    "apex_clothinggpuchecked_x86.dll", "apex_destructiblechecked_x64.dll", "apex_destructiblechecked_x86.dll",
+    "apexframeworkchecked_x64.dll", "apexframeworkchecked_x86.dll", "atexit.dll", "atexit64.dll",
+    "avcodec-52.dll", "avformat-52.dll", "avutil-50.dll", "bink2w32.dll", "bink2w64.dll", "chrome_elf.dll",
+    "cudart32_41_22.dll", "cudart64_30_9.dll", "cudart64_41_22.dll", "dbghelp.dll", "ffmpegsumo.dll",
+    "icudt.dll", "icudt42.dll", "libcef.dll", "libeay32.dll", "libegl.dll", "libglesv2.dll", "libogg.dll",
+    "libogg_64.dll", "libowgameevents.dll", "libvorbis.dll", "libvorbis_64.dll", "libvorbisfile.dll",
+    "libvorbisfile_64.dll", "nvtt.dll", "nvtt_64.dll", "pdf.dll", "physxcooking.dll", "physxcooking64.dll",
+    "physxcore.dll", "physxcore64.dll", "physxdevice.dll", "physxdevice64.dll", "physxextensions.dll",
+    "physxextensions64.dll", "physxloader.dll", "physxloader64.dll", "ssleay32.dll", "steam.dll",
+    "steam_api.dll", "steam_api64.dll", "tbbmalloc.dll", "widevinecdmadapter.dll",
+];
+
+/// Records stock DLLs beside the exe and the web helper that have no record yet, without asking: a stock client ships
+/// about 30 the player can't judge. Any other DLL there is asked about, and so is a change to one
+/// already recorded. Returns whether the config changed.
+fn is_stock(file: &str) -> bool {
+    let name = file.strip_prefix(&format!("{WEB_HELPER}/")).unwrap_or(file);
+    !name.contains('/') && STOCK_DLLS.contains(&name.to_ascii_lowercase().as_str())
+}
+
+fn record_stock_dlls(config: &mut AppConfig, dir: &Path) -> bool {
+    let record = config.trusted_game_files.entry(trust_key(dir)).or_default();
+    let mut changed = false;
+    for f in code_files(dir) {
+        if is_stock(&f.file) && !record.contains_key(&f.file) {
+            record.insert(f.file, f.sha256);
+            changed = true;
         }
     }
-    out
+    changed
 }
 
 /// The code files in `dir` that `trusted` (file -> sha256) doesn't have with the same contents.
@@ -341,9 +408,16 @@ pub(crate) fn untrusted(config: &AppConfig) -> Vec<GameFile> {
     running_dir(config).map_or_else(Vec::new, |d| untrusted_in(&d, config.trusted_game_files.get(&trust_key(&d))))
 }
 
+/// Run by the Launch button before `launch_game`, which refuses while any are listed.
 #[tauri::command(async)]
-pub fn check_game_files(app: tauri::AppHandle) -> Vec<GameFile> {
-    untrusted(&load_config(&app))
+pub fn check_game_files(app: tauri::AppHandle) -> Result<Vec<GameFile>, String> {
+    let mut config = load_config(&app);
+    if let Some(dir) = running_dir(&config) {
+        if record_stock_dlls(&mut config, &dir) {
+            save_config(&app, &config)?;
+        }
+    }
+    Ok(untrusted(&config))
 }
 
 /// Allows the files the player was shown, by the contents they were shown with. A file that changed
