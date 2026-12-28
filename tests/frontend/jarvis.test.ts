@@ -64,9 +64,9 @@ describe('manifestState', () => {
 
 describe('gameFilesPrompt', () => {
   it('lists new and changed files apart, with what each one is', () => {
-    const one = gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: false, note: 'Jarvis 1.0.0-96ff754' }])
+    const one = gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: false, note: 'labelled Jarvis 1.0.0-96ff754' }])
     expect(one.title).toBe('New File Found')
-    expect(one.message).toMatch(/^New:\n- `dinput8\.dll` \(Jarvis 1\.0\.0-96ff754\)\n\nMultiverse didn't add or update this file\./)
+    expect(one.message).toMatch(/^New:\n- `dinput8\.dll` \(labelled Jarvis 1\.0\.0-96ff754\)\n\nMultiverse didn't add or update this file\./)
     expect(one.note).toContain('can do anything the game can')
     const two = gameFilesPrompt([
       { file: 'dinput8.dll', sha256: 'a', changed: true, note: 'not Jarvis' },

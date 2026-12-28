@@ -219,7 +219,7 @@ fn untrusted_lists_new_and_changed_code_files_until_allowed() {
     fs::write(dir.path().join("dinput8.dll"), jarvis_dll("1.52.0.1700")).unwrap();
     let new = untrusted_in(dir.path(), None);
     assert_eq!(new.len(), 1);
-    assert_eq!((new[0].file.as_str(), new[0].changed, new[0].note.as_str()), ("dinput8.dll", false, "Jarvis"));
+    assert_eq!((new[0].file.as_str(), new[0].changed, new[0].note.as_str()), ("dinput8.dll", false, "labelled Jarvis"));
 
     let trusted: BTreeMap<String, String> = new.into_iter().map(|f| (f.file, f.sha256)).collect();
     assert!(untrusted_in(dir.path(), Some(&trusted)).is_empty());

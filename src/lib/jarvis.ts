@@ -103,7 +103,7 @@ export interface GameFile {
   file: string
   sha256: string
   changed: boolean
-  /** "Jarvis 1.0.0-96ff754", "not Jarvis", or empty. */
+  /** "labelled Jarvis 1.0.0-96ff754", "not Jarvis", or empty. */
   note: string
 }
 

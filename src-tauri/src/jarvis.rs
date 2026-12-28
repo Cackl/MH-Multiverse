@@ -270,7 +270,8 @@ pub struct GameFile {
     /// Allowed before, with other contents.
     #[serde(default)]
     pub changed: bool,
-    /// What it is, when Multiverse can tell: "Jarvis 1.0.0-96ff754" or "not Jarvis".
+    /// What it is, when Multiverse can tell: "labelled Jarvis 1.0.0-96ff754" or "not Jarvis". "labelled", since
+    /// any dll can carry the Jarvis strings, and one Multiverse installed is already allowed.
     #[serde(default)]
     pub note: String,
 }
@@ -286,8 +287,8 @@ fn code_files(dir: &Path) -> Vec<GameFile> {
     let mut out = Vec::new();
     if let Ok(bytes) = std::fs::read(dir.join(DLL)) {
         let note = match status_of(&bytes) {
-            DllStatus::Jarvis { version: Some(v), .. } => format!("Jarvis {v}"),
-            DllStatus::Jarvis { .. } => "Jarvis".into(),
+            DllStatus::Jarvis { version: Some(v), .. } => format!("labelled Jarvis {v}"),
+            DllStatus::Jarvis { .. } => "labelled Jarvis".into(),
             _ => "not Jarvis".into(),
         };
         out.push(GameFile { file: DLL.into(), sha256: sha256_of(&bytes), changed: false, note });
