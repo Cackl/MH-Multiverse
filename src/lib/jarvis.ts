@@ -4,14 +4,16 @@ export type JarvisStatus =
   | { kind: 'other' }
   | { kind: 'jarvis', target: string | null, version: string | null }
 
-/** The Jarvis line on a linked version. `warn` when Jarvis won't run in this client. */
+/** The Jarvis line on a linked version. `warn` when Jarvis won't run in this client. The build it targets
+ *  shows only when it differs from the client or the client's version wasn't detected, since the client's
+ *  version shows beside it. */
 export function jarvisLabel(s: JarvisStatus, client: string | null): { text: string, warn: boolean } {
   if (s.kind === 'none') return { text: 'Not installed', warn: false }
   if (s.kind === 'other') return { text: 'Another dinput8.dll is in the client folder', warn: true }
   const name = s.version ?? 'Installed'
   if (!s.target) return { text: name, warn: false }
   if (client && client !== s.target) return { text: `${name}, for ${s.target}, client is ${client}`, warn: true }
-  return { text: `${name}, for ${s.target}`, warn: false }
+  return { text: client ? name : `${name}, for ${s.target}`, warn: false }
 }
 
 /** The saved list with the first entry set to `first`. Later entries are kept for a version that loads more than one. */
