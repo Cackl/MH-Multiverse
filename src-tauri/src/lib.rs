@@ -2,6 +2,7 @@ mod calligraphy;
 mod config;
 mod events;
 mod game_data;
+mod jarvis;
 mod ini;
 mod launcher;
 mod server;
@@ -15,6 +16,8 @@ mod paths;
 mod app_update;
 mod overlay;
 mod profile_import;
+mod recycle;
+mod pak_manifest;
 #[cfg(test)]
 mod test_helpers;
 #[cfg(test)]
@@ -190,6 +193,14 @@ pub fn run() {
             versions::detect_client_version,
             game_data::missing_game_data,
             game_data::copy_game_data,
+            jarvis::jarvis_status,
+            jarvis::remove_jarvis,
+            jarvis::check_game_files,
+            jarvis::trust_game_files,
+            jarvis::list_patch_paks,
+            pak_manifest::check_pak_manifest,
+            pak_manifest::download_manifest_pak,
+            jarvis::add_patch_pak,
             config::set_console_presets,
             config::set_advanced_data,
             config::set_apache_auto_start,
@@ -217,6 +228,9 @@ pub fn run() {
             updater::check_update_available,
             updater::run_update,
             updater::cancel_update,
+            updater::suggest_server_dir,
+            updater::install_server,
+            app_update::check_server_release,
             updater::create_backup,
             updater::list_backups,
             updater::restore_backup,
@@ -225,6 +239,8 @@ pub fn run() {
             updater::get_backups_dir,
             app_update::check_app_update,
             app_update::check_overlay_update,
+            app_update::check_jarvis_release,
+            app_update::install_jarvis_release,
             app_update::install_app_update,
             calligraphy::search_prototypes,
             calligraphy::name_patch_targets,

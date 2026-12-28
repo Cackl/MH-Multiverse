@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { versionCaps, versionMatch } from '../../src/lib/versionCaps'
+import { fullVersion, versionCaps, versionMatch } from '../../src/lib/versionCaps'
 
 describe('versionMatch', () => {
   it.each([
@@ -27,5 +27,14 @@ describe('versionCaps', () => {
     ['1.53', true, false, false, true, false, false],
   ] as const)('%s custom=%s', (version, custom, overlay, steamMode, infinity, patchLabels, nightly) => {
     expect(versionCaps(version, custom)).toEqual({ overlay, steamMode, infinity, patchLabels, nightly })
+  })
+})
+
+describe('fullVersion', () => {
+  it('gives the exact build for a detected version and leaves others alone', () => {
+    expect(fullVersion('1.52')).toBe('1.52.0.1700')
+    expect(fullVersion('1.48')).toBe('1.48.0.1712')
+    expect(fullVersion('1.53')).toBe('1.53.0.203')
+    expect(fullVersion('1.4')).toBe('1.4')
   })
 })

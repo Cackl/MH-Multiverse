@@ -109,17 +109,108 @@ fn server_flavour(app: &AppHandle, server_exe: &str) -> Result<&'static str, Str
     nightly_flavour(crate::versions::server_version(server_exe), custom)
 }
 
+fn artifact_name(flavour: &str, build_date: &str) -> String {
+    format!("MHServerEmu-nightly-{build_date}-Release-windows-{flavour}")
+}
+
 fn build_download_url(flavour: &str, build_date: &str) -> String {
     format!(
-        "https://nightly.link/Crypto137/MHServerEmu/workflows/nightly-release-windows-{flavour}/master/MHServerEmu-nightly-{build_date}-Release-windows-{flavour}.zip"
+        "https://nightly.link/Crypto137/MHServerEmu/workflows/nightly-release-windows-{flavour}/master/{}.zip",
+        artifact_name(flavour, build_date)
     )
+}
+
+/// A nightly zip is about 8 MB. The cap stops a bad response from filling the disk.
+const MAX_NIGHTLY: u64 = 256 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct ArtifactList {
+    artifacts: Vec<Artifact>,
+}
+
+#[derive(Deserialize)]
+struct Artifact {
+    size_in_bytes: u64,
+    /// "sha256:<hex>" of the artifact zip, which is the file nightly.link serves.
+    #[serde(default)]
+    digest: Option<String>,
+    #[serde(default)]
+    expired: bool,
+    workflow_run: Option<WorkflowRun>,
+}
+
+#[derive(Deserialize)]
+struct WorkflowRun {
+    head_branch: Option<String>,
+}
+
+/// (size, sha256) of each live master artifact GitHub lists. A re-run can add a second one by the same name.
+fn master_digests(list: ArtifactList) -> Vec<(u64, String)> {
+    list.artifacts
+        .into_iter()
+        .filter(|a| !a.expired && a.workflow_run.as_ref().and_then(|r| r.head_branch.as_deref()) == Some("master"))
+        .filter_map(|a| Some((a.size_in_bytes, a.digest?.strip_prefix("sha256:")?.to_ascii_lowercase())))
+        .filter(|(size, _)| *size > 0 && *size <= MAX_NIGHTLY)
+        .collect()
+}
+
+/// What GitHub lists for a nightly, from its API (nightly.link gives no hash). Required: a nightly
+/// without one isn't installed, as for releases.
+async fn nightly_digests(client: &reqwest::Client, name: &str) -> Result<Vec<(u64, String)>, String> {
+    let url = format!("https://api.github.com/repos/Crypto137/MHServerEmu/actions/artifacts?name={name}&per_page=20");
+    let resp = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach GitHub to check the download: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub returned HTTP {} when asked for the download's sha256. Nothing was installed.", resp.status().as_u16()));
+    }
+    let text = resp.text().await.map_err(|e| format!("Cannot read GitHub's answer: {e}"))?;
+    let list: ArtifactList = serde_json::from_str(&text).map_err(|e| format!("Unexpected answer from GitHub: {e}"))?;
+    let digests = master_digests(list);
+    if digests.is_empty() {
+        return Err("GitHub lists no sha256 for this nightly, so it can't be checked. Nothing was installed.".into());
+    }
+    Ok(digests)
+}
+
+/// The downloaded zip must match one of GitHub's digests, size and sha256.
+fn check_nightly(data: &[u8], digests: &[(u64, String)]) -> Result<(), String> {
+    use sha2::Digest;
+    let hash = format!("{:x}", sha2::Sha256::digest(data));
+    if digests.iter().any(|(size, sha)| *size == data.len() as u64 && *sha == hash) {
+        Ok(())
+    } else {
+        Err("The download doesn't match GitHub's sha256. Nothing was installed.".into())
+    }
+}
+
+/// nightly.link sends the zip from GitHub's artifact storage on Azure.
+fn redirect_allowed(url: &reqwest::Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    url.scheme() == "https"
+        && (host == "nightly.link" || host.ends_with(".blob.core.windows.net") || host.ends_with(".githubusercontent.com"))
 }
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("mh-multiverse/{APP_VERSION}"))
+        .https_only(true)
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(std::time::Duration::from_secs(30))
+        // ponytail: a host list, so a move of GitHub's storage stops updates with this error until it's added.
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() > 5 {
+                attempt.error("too many redirects")
+            } else if redirect_allowed(attempt.url()) {
+                attempt.follow()
+            } else {
+                let host = attempt.url().host_str().unwrap_or_default().to_string();
+                attempt.error(format!("nightly.link sent the download to {host}, which Multiverse doesn't download from"))
+            }
+        }))
         .build()
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
@@ -488,7 +579,7 @@ fn create_backup_inner(
 
 // ── Update internals ──────────────────────────────────────────────────────────
 
-async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path) -> Result<(), String> {
+async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path, max: u64) -> Result<(), String> {
     let mut response = client()?.get(url).send().await
         .map_err(|e| format!("Download request failed: {e}"))?;
 
@@ -507,6 +598,9 @@ async fn download_with_progress(app: &AppHandle, url: &str, dest: &Path) -> Resu
     {
         check_cancelled()?;
         downloaded += chunk.len() as u64;
+        if downloaded > max {
+            return Err("The download is larger than GitHub lists it. Nothing was installed.".into());
+        }
 
         file.write_all(&chunk).await
             .map_err(|e| format!("Cannot write download chunk: {e}"))?;
@@ -582,6 +676,8 @@ async fn run_update_inner(
     }
 
     let flavour = server_flavour(app, server_exe)?;
+    // Shown before the lookups below, so the bar appears at once instead of after them.
+    emit_progress(app, "downloading", 0.0, None);
     let (build_date, url) = newest_build(&client()?, flavour)
         .await?
         .ok_or("No nightly build is available yet. Try again later.")?;
@@ -589,9 +685,17 @@ async fn run_update_inner(
         return Err(format!("This server already has the {build_date} build or a newer one."));
     }
 
-    // Download
-    emit_progress(app, "downloading", 0.0, None);
-    download_with_progress(app, &url, zip_path).await?;
+    // Download, then check it against GitHub's sha256 before anything is extracted.
+    let client = client()?;
+    let digests = nightly_digests(&client, &artifact_name(flavour, &build_date)).await?;
+    let max = digests.iter().map(|(size, _)| *size).max().unwrap_or(0);
+    download_with_progress(app, &url, zip_path, max).await?;
+    emit_progress(app, "verifying", 0.0, None);
+    let data = tokio::fs::read(zip_path).await.map_err(|e| format!("Cannot read the download: {e}"))?;
+    tokio::task::spawn_blocking(move || check_nightly(&data, &digests))
+        .await
+        .map_err(|e| format!("Check task failed: {e}"))??;
+    check_cancelled()?;
 
     // Extract zip to staging dir
     emit_progress(app, "extracting", 0.0, None);
@@ -1013,10 +1117,7 @@ fn remove_backup(server_exe: &str, backup_id: &str) -> Result<(), String> {
         return Err(format!("Backup '{backup_id}' not found"));
     }
 
-    std::fs::remove_dir_all(&backup_dir)
-        .map_err(|e| format!("Cannot delete backup: {e}"))?;
-
-    Ok(())
+    crate::recycle::recycle(&backup_dir).map_err(|e| format!("Cannot delete backup: {e}"))
 }
 
 #[tauri::command]
@@ -1029,6 +1130,99 @@ pub fn get_backups_dir(server_exe: String) -> Result<String, String> {
         .to_str()
         .ok_or_else(|| "Backups path contains invalid UTF-8".to_string())
         .map(|s| s.to_string())
+}
+
+// ── New local server ─────────────────────────────────────────────────────────
+
+/// A folder to put a new server in: beside the game's own folder, named for the build.
+#[tauri::command]
+pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
+    let root = crate::game_data::client_game_dir(&game_exe)?.parent()?.parent()?.to_path_buf();
+    let parent = root.parent()?;
+    (1..10)
+        .map(|n| parent.join(if n == 1 { format!("MHServerEmu {version}") } else { format!("MHServerEmu {version} ({n})") }))
+        .find(|d| check_install_dir(d).is_ok())
+        .map(|d| d.to_string_lossy().into_owned())
+}
+
+/// A new server only goes into a folder that is empty or not there yet, so nothing is overwritten.
+fn check_install_dir(dir: &Path) -> Result<(), String> {
+    if !dir.is_absolute() {
+        return Err("Pick a full folder path to install to.".into());
+    }
+    if dir.exists() {
+        let mut entries = std::fs::read_dir(dir).map_err(|_| format!("{} isn't a folder.", dir.display()))?;
+        if entries.next().is_some() {
+            return Err(format!("{} isn't empty. Pick an empty or new folder.", dir.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Installs MHServerEmu release `release_tag` from Crypto137's GitHub (checked against GitHub's
+/// sha256) into `dir` and returns the path of its MHServerEmu.exe. Refuses a server for another game
+/// build than `version`. Shares the update lock, since both use the progress events and Cancel.
+#[tauri::command]
+pub async fn install_server(app: AppHandle, version: String, dir: String, release_tag: String) -> Result<String, String> {
+    let _lock = UpdateLock::acquire().ok_or("A server update is running. Try again when it ends.")?;
+    let dir = PathBuf::from(dir.trim());
+    check_install_dir(&dir)?;
+    let created = !dir.exists();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+    let zip_path = dir.join("_download.zip");
+    let staging = dir.join("_download_staging");
+
+    let result = async {
+        emit_progress(&app, "downloading", 0.0, None);
+        let zip = crate::app_update::download_server_release(&release_tag).await?;
+        tokio::fs::write(&zip_path, zip).await.map_err(|e| format!("Cannot save the download: {e}"))?;
+        check_cancelled()?;
+        emit_progress(&app, "extracting", 0.0, None);
+        let (a, z, st, d, v) = (app.clone(), zip_path.clone(), staging.clone(), dir.clone(), version.clone());
+        tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+            extract_zip_to(&a, &z, &st)?;
+            check_cancelled()?;
+            let source = detect_source_dir(&st)?;
+            for entry in std::fs::read_dir(&source).map_err(|e| format!("Cannot read the download: {e}"))?.flatten() {
+                std::fs::rename(entry.path(), d.join(entry.file_name()))
+                    .map_err(|e| format!("Cannot move {}: {e}", entry.file_name().to_string_lossy()))?;
+            }
+            // The release has the server in MHServerEmu\ with Apache24\ beside it, the layout Start Apache expects.
+            let exe = d.join("MHServerEmu").join("MHServerEmu.exe");
+            if !exe.is_file() {
+                return Err("The download has no MHServerEmu\\MHServerEmu.exe in it.".into());
+            }
+            match crate::versions::server_version(&exe.to_string_lossy()) {
+                Some(found) if found == v => Ok(exe),
+                Some(found) => Err(format!("That MHServerEmu is for game {found}, not {v}. Nothing was kept.")),
+                None => Err("Couldn't tell which game build that MHServerEmu is for, so it wasn't kept.".into()),
+            }
+        })
+        .await
+        .map_err(|e| format!("Install task failed: {e}"))?
+    }
+    .await;
+
+    let _ = std::fs::remove_file(&zip_path);
+    let _ = std::fs::remove_dir_all(&staging);
+    match result {
+        Ok(exe) => {
+            emit_progress(&app, "done", 100.0, None);
+            Ok(exe.to_string_lossy().into_owned())
+        }
+        Err(e) => {
+            // The folder was empty or new, so everything in it now came from this install.
+            if created {
+                let _ = std::fs::remove_dir_all(&dir);
+            } else if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+                }
+            }
+            Err(e)
+        }
+    }
 }
 
 #[cfg(test)]

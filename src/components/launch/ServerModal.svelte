@@ -29,6 +29,8 @@
 
   // ── Pasting into Host: a URL or server link fills Host, Use HTTPS and an empty Name ──
   let pasteError = ''
+  // A server link can carry a pak manifest link. It's edited in the client setup card.
+  let manifestUrl = server?.manifest_url ?? ''
   let versionNote = ''
   function applyPastedHost(text: string): boolean {
     const p = parsePastedHost(text)
@@ -36,6 +38,7 @@
     host = p.host
     if (p.https !== undefined) useHttps = p.https
     if (p.name && !name.trim()) name = p.name
+    if (p.manifest) manifestUrl = p.manifest
     pasteError = versionNote = ''
     if (p.version) {
       const match = $appConfig.linked.find(l => l.version === p.version)
@@ -114,6 +117,8 @@
         use_https: useHttps,
         linked_id: linkedId,
         start_server: isLocal && startServer,
+        patch_paks: server?.patch_paks ?? [],
+        manifest_url: manifestUrl,
       }
       await upsertServer(entry, password)
       if (acctWarning) { acctMsg = ''; return }
@@ -987,7 +992,7 @@
   .label-row {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
   }
   .label-row .field-label {
     margin-bottom: 0;
@@ -1028,19 +1033,6 @@
     gap: 8px;
     font-size: 12px;
     color: var(--text-2);
-  }
-  .spinner {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
-    border: 2px solid var(--border-lit);
-    border-top-color: var(--text-1);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .spinner { animation-duration: 3s; }
   }
   .link-btn {
     margin-left: 6px;
@@ -1089,39 +1081,8 @@
 
   /* ── Info button ── */
   .info-btn { width: 12px; height: 12px; }
-
-  /* ── Import tab ── */
-  .import-note {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: var(--bg-3);
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    color: var(--text-2);
-  }
-  .import-note.note-warning {
-    background: var(--amber-dim);
-    color: var(--amber-bright);
-  }
-  .import-note.note-warning .note-icon {
-    border-color: color-mix(in srgb, var(--amber) 40%, transparent);
-    color: var(--amber-bright);
-  }
-  .note-icon {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 1px solid var(--border-lit);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-style: normal;
-    font-size: var(--fs-min);
-    color: var(--text-3);
-  }
+  /* 6px from its label, as everywhere else. The row's 8px gap is for the checkbox. */
+  .check-row .info-btn { margin-left: -2px; }
 
   .hint-block {
     font-size: 12px;

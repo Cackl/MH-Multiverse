@@ -17,7 +17,7 @@ The app is currently Windows-only and communicates with the server via stdin/std
 ### Game Launching
 - Multi-server profile management with optional auto-login
 - Steam or standalone launch, plus common launch options and your own arguments
-- A Get Started checklist on the Launch page that walks through linking the game and MHServerEmu and adding your first server
+- A Get Started checklist on the Launch page that walks through linking the game and MHServerEmu, and adding your first server
 - Link several game versions (1.48, 1.52, 1.53 and Custom server builds) and switch between them from the title bar, or have your server profiles automatically switch
 - Account import and restore from in-game `!account download` backups
 
@@ -40,13 +40,14 @@ The app is currently Windows-only and communicates with the server via stdin/std
 
 ### Settings and Integrations
 - Eight themes, and adjustable text size/zoom
+- [Jarvis](https://github.com/Crypto137/Jarvis) Support: install, update or uninstall Crypto137's client mod for each game version, and pick a patch pak for each server
 - MarvelHeroes Overlay: link and trust your copy, optionally inject on launch, toggle its flags, and view the loot-filter log from within Multiverse
 - Import existing profiles from Bifrost and the Overlay
 
 ---
 
-![Theme Showcase](./docs/images/theme-showcase.png)
-![Server Showcase](./docs/images/readme-four.png)
+![Theme Showcase](./docs/images/theme-showcase-1.10.0.png)
+![Server Showcase](./docs/images/readme-four-1.10.0.png)
 
 ---
 
@@ -58,14 +59,14 @@ The app is currently Windows-only and communicates with the server via stdin/std
 - Windows 10 or 11
 - [Microsoft Edge WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11 and most up-to-date Windows 10 installs. The `.msi`/installer will fetch it if missing)
 
+If you just want to run MH Multiverse, grab the `.exe` or `.msi` from the [Releases page](https://github.com/cackl/mh-multiverse/releases) and skip the rest of this section.
+The "About" page in-app - found under "Settings" - checks for updates, so as long as you have release 1.4.0 or newer you can also update that way.
+
 **Building from source**
 - Everything above
 - [Node.js](https://nodejs.org/) (LTS)
 - [Rust](https://rustup.rs/) (stable, 1.77.2+)
 - [Tauri CLI](https://v2.tauri.app/start/prerequisites/) prerequisites for your platform (on Windows: Microsoft C++ Build Tools)
-
-If you just want to run MH Multiverse, grab the `.exe` or `.msi` from the [Releases page](https://github.com/cackl/mh-multiverse/releases) and skip the rest of this section.
-The "About" page in-app - found under "Settings" - checks for updates, so as long as you have release 1.4.0 or newer you can also update that way.
 
 ### Setup
 ```cmd
@@ -112,10 +113,20 @@ Neither method removes your settings (like server lists). To fully clean up, als
 
 ---
 
+## Network and Downloads
+
+- MH Multiverse checks GitHub and nightly.link for new releases of itself, MHServerEmu, Jarvis and the Overlay - these checks never download anything
+- Downloads only start from a button that names the file and where it comes from. Nothing downloads in the background
+- Downloads are checked against their signature or the sha256 GitHub lists before they're installed
+- If a DLL the game loads is new or has changed, Launch asks before starting the game
+
+---
+
 ## Planned Updates
 
+The first release of Jarvis is out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date.
+
 Some items I'm looking at next:
-- A search bar in Config to find settings across tabs
 - Console command suggestions that match the MHServerEmu version you're running
 - More plain-language help for MHServerEmu settings and friendlier editors for the remaining Data settings
 - Further fixes and polish

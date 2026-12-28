@@ -31,7 +31,10 @@ export function setUnsaved(key: string, label: string | null) {
 // The pending in-app confirmation, rendered by ConfirmDialog.svelte.
 export type ConfirmRequest = {
   title: string
+  /** Text in `backticks` shows as code, for file names and folders, or as a link when it starts with https://. */
   message: string
+  /** Guidance in an "i" note box under the message. */
+  note?: string
   okLabel: string
   cancelLabel: string
   okClass?: string // defaults to btn-red
@@ -400,6 +403,12 @@ export interface Server {
   linked_id?: string
   /** Local profiles: Launch starts the server first when it isn't running. */
   start_server?: boolean
+  /** Patch pak file names for Jarvis's -patchpak. Only the first is used. Local profiles use their server's patch.sip. */
+  patch_paks?: string[]
+  /** A pak manifest link from the server owner. When set, the patch pak comes from it. */
+  manifest_url?: string
+  /** Encrypted, never the password itself. Only read to tell whether one is saved. */
+  password_enc?: string
 }
 
 export interface AppConfig {

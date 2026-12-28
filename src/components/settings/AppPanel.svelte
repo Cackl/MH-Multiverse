@@ -203,7 +203,7 @@
                   <div class="lo-row">
                     <span class="lo-name">
                       Custom resolution
-                      <button class="info-btn" aria-label="About Custom resolution" use:tip={"Sets a resolution the in-game options don't offer. Leave empty to use the game's setting"}>?</button>
+                      <button class="info-btn" aria-label="About Custom resolution" use:tip={"Sets a resolution the in-game options don't offer. Leave empty to use the game's setting. The in-game options show a different size while this is set. With Jarvis, sizes above 1080p scale up the HUD"}>?</button>
                     </span>
                     <div class="res-inputs">
                       <input type="number" class="num" aria-label="Width" placeholder="2560" min="1"
@@ -482,7 +482,7 @@
   .lo-name {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     font-family: var(--font-head);
     font-size: 12px;
     font-weight: 600;

@@ -821,7 +821,7 @@
     grid-column: 1;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
     font-family: var(--font-head);
     font-size: 12px;

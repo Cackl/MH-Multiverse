@@ -24,6 +24,12 @@ export function versionCaps(version: string, custom: boolean): VersionCaps {
   }
 }
 
+/** The full game version a detected short one stands for (detection matches only these exact builds,
+ *  as `VERSIONS` in versions.rs). Anything else comes back as it is. */
+export function fullVersion(short: string): string {
+  return ({ '1.48': '1.48.0.1712', '1.52': '1.52.0.1700', '1.53': '1.53.0.203' } as Record<string, string>)[short] ?? short
+}
+
 export type VersionMatch = 'match' | 'mismatch' | 'unknown'
 
 /** Whether a detected client and server version can play together. null is not detected. */

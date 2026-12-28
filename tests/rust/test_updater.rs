@@ -580,3 +580,45 @@ fn pruning_keeps_the_newest_automatic_backups_and_every_manual_one() {
     prune_auto_backups(&dir, 1, &[]);
     assert_eq!(ids(), [newest, manual]);
 }
+
+#[test]
+fn install_dir_must_be_absolute_and_empty_or_new() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(check_install_dir(tmp.path()).is_ok());
+    assert!(check_install_dir(&tmp.path().join("new")).is_ok());
+    assert!(check_install_dir(Path::new("relative\\dir")).is_err());
+    fs::write(tmp.path().join("file.txt"), "x").unwrap();
+    assert!(check_install_dir(tmp.path()).is_err());
+    assert!(check_install_dir(&tmp.path().join("file.txt")).is_err());
+}
+
+#[test]
+fn nightly_redirects_stay_on_https_and_known_hosts() {
+    let ok = |u: &str| redirect_allowed(&reqwest::Url::parse(u).unwrap());
+    assert!(ok("https://productionresultssa32.blob.core.windows.net/actions-results/x.zip"));
+    assert!(ok("https://nightly.link/Crypto137/MHServerEmu/x.zip"));
+    assert!(!ok("http://productionresultssa32.blob.core.windows.net/x.zip"));
+    assert!(!ok("https://example.com/x.zip"));
+    assert!(!ok("https://blob.core.windows.net.example.com/x.zip"));
+}
+
+#[test]
+fn a_nightly_must_match_a_digest_github_lists_for_master() {
+    use sha2::Digest;
+    let zip = b"nightly zip".to_vec();
+    let hex = format!("{:x}", sha2::Sha256::digest(&zip));
+    let list: ArtifactList = serde_json::from_value(serde_json::json!({ "artifacts": [
+        { "size_in_bytes": zip.len(), "digest": format!("sha256:{}", hex.to_uppercase()), "expired": false, "workflow_run": { "head_branch": "master" } },
+        { "size_in_bytes": 5, "digest": "sha256:aa", "expired": false, "workflow_run": { "head_branch": "some-fork-branch" } },
+        { "size_in_bytes": 5, "digest": "sha256:bb", "expired": true, "workflow_run": { "head_branch": "master" } },
+        { "size_in_bytes": 5, "expired": false, "workflow_run": { "head_branch": "master" } },
+    ]})).unwrap();
+    let digests = master_digests(list);
+    assert_eq!(digests, [(zip.len() as u64, hex.clone())], "only live master artifacts with a digest");
+
+    assert!(check_nightly(&zip, &digests).is_ok());
+    assert!(check_nightly(b"tampered zp", &digests).is_err(), "same size, other bytes");
+    assert!(check_nightly(b"nightly zip!", &digests).is_err());
+    assert!(check_nightly(&zip, &[]).is_err());
+    assert_eq!(artifact_name("v52", "20261227"), "MHServerEmu-nightly-20261227-Release-windows-v52");
+}

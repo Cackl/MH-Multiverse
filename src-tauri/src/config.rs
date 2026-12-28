@@ -135,6 +135,19 @@ pub struct Server {
     /// Local profiles: Launch starts the server first when it isn't running.
     #[serde(default)]
     pub start_server: bool,
+    /// Patch pak file names in the client's Data/Game, passed to Jarvis with -patchpak. A list so
+    /// a later version can load more than one without changing saved profiles. Jarvis loads one,
+    /// so only the first is used. Local profiles use their server's patch.sip instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub patch_paks: Vec<String>,
+    /// A pak manifest link from the server owner. When set, the patch pak comes from it, saved
+    /// under a name of its own, and `patch_paks` is kept for when the link is removed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub manifest_url: String,
+    /// The file name the manifest's pak was saved under in the client's Data/Game. Set by the
+    /// first download and kept, so renaming the profile doesn't lose the file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub manifest_pak: String,
 }
 
 /// A client and server pair the user can switch to. The active one is copied into
@@ -198,6 +211,10 @@ pub struct AppConfig {
     /// The app version that last loaded this file. A different one makes a .bak first.
     #[serde(default)]
     pub app_version: String,
+    /// Code files the player allowed in each game folder (lowercased path), file -> sha256.
+    /// Launch asks about any other (`jarvis::untrusted`).
+    #[serde(default)]
+    pub trusted_game_files: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
 }
 
 impl Default for AppConfig {
@@ -220,6 +237,7 @@ impl Default for AppConfig {
             advanced_data: false,
             apache_auto_start: true,
             app_version: String::new(),
+            trusted_game_files: Default::default(),
         }
     }
 }
@@ -590,6 +608,9 @@ pub fn upsert_server(
     server: Server,
     password: String,
 ) -> Result<AppConfig, String> {
+    if !server.manifest_url.is_empty() {
+        crate::pak_manifest::check_link(&server.manifest_url)?;
+    }
     let mut config = load_config(&app);
 
     let (enc, nonce) = if password.is_empty() {
@@ -604,9 +625,12 @@ pub fn upsert_server(
         encrypt_password(&password)?
     };
 
+    // Only a download sets the saved pak name, so the UI can't point it at another file.
+    let manifest_pak = config.servers.iter().find(|s| s.id == server.id).map(|s| s.manifest_pak.clone()).unwrap_or_default();
     let updated = Server {
         password_enc: enc,
         password_nonce: nonce,
+        manifest_pak,
         ..server
     };
 

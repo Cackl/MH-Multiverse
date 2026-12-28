@@ -14,6 +14,8 @@
   export let id: string
   export let title: string
   export let subtitle = ''
+  /** Body without padding, for cards whose rows run edge to edge. */
+  export let flush = false
 
   let open = openIds.has(id)
 
@@ -47,7 +49,7 @@
     {/if}
   </div>
   {#if open}
-    <div class="card-body"><slot /></div>
+    <div class="card-body" class:flush><slot /></div>
   {/if}
 </section>
 
@@ -62,6 +64,8 @@
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
+    /* As tall as a head with a subtitle, so one without matches. */
+    min-height: 52px;
     cursor: pointer;
     user-select: none;
   }
@@ -84,4 +88,5 @@
     padding: 12px 14px 14px;
     border-top: 1px solid var(--border-mid);
   }
+  .card-body.flush { gap: 0; padding: 0; }
 </style>
