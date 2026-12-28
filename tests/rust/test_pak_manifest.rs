@@ -72,3 +72,30 @@ fn saving_a_pak_leaves_only_the_pak() {
     assert_eq!(local_copy(&path), Some((8, crc32fast::hash(b"KAPGdata"))));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
+
+/// GitHub sends a release file from another host than the link's. Only debug builds take the http
+/// this local server speaks.
+#[cfg(debug_assertions)]
+#[test]
+fn follows_a_redirect_to_another_host() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let mut conn = conn.unwrap();
+            let mut buf = [0u8; 2048];
+            let n = conn.read(&mut buf).unwrap();
+            let reply = if buf[..n].starts_with(b"GET /link ") {
+                format!("HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            } else {
+                "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\npak".into()
+            };
+            conn.write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    let url = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/link")).unwrap();
+    let get = |max| tauri::async_runtime::block_on(get_limited(&url, max));
+    assert_eq!(get(3).unwrap(), b"pak");
+    assert!(get(2).is_err(), "the size limit holds after a redirect");
+}

@@ -104,28 +104,21 @@ fn client_dir(game_exe: &str) -> Result<PathBuf, String> {
     crate::game_data::client_game_dir(game_exe).ok_or_else(|| "Cannot find the client's Data/Game folder.".into())
 }
 
-/// Redirects stay on the site the player was shown.
-fn client(site: String) -> Result<reqwest::Client, String> {
+/// Redirects may change site, since GitHub Releases sends its files from another host. Debug builds
+/// allow http for testing against a local manifest.
+fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("mh-multiverse/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::custom(move |a| {
-            if a.previous().len() > 5 {
-                a.error("too many redirects")
-            } else if a.url().host_str() == Some(site.as_str()) && url_allowed(a.url()).is_ok() {
-                a.follow()
-            } else {
-                a.error(format!("redirected away from {site}"))
-            }
-        }))
+        .https_only(!cfg!(debug_assertions))
         .build()
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
 
 async fn get_limited(url: &reqwest::Url, max: u64) -> Result<Vec<u8>, String> {
     let site = site(url);
-    let mut resp = client(site.clone())?.get(url.clone()).send().await.map_err(|e| format!("Can't reach {site}: {e}"))?;
+    let mut resp = client()?.get(url.clone()).send().await.map_err(|e| format!("Can't reach {site}: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("{site} returned HTTP {}.", resp.status().as_u16()));
     }
