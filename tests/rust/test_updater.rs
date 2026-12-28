@@ -617,16 +617,6 @@ fn a_new_server_moves_only_when_it_is_there_and_for_the_right_game() {
 }
 
 #[test]
-fn nightly_redirects_stay_on_https_and_known_hosts() {
-    let ok = |u: &str| redirect_allowed(&reqwest::Url::parse(u).unwrap());
-    assert!(ok("https://productionresultssa32.blob.core.windows.net/actions-results/x.zip"));
-    assert!(ok("https://nightly.link/Crypto137/MHServerEmu/x.zip"));
-    assert!(!ok("http://productionresultssa32.blob.core.windows.net/x.zip"));
-    assert!(!ok("https://example.com/x.zip"));
-    assert!(!ok("https://blob.core.windows.net.example.com/x.zip"));
-}
-
-#[test]
 fn a_nightly_must_match_a_digest_github_lists_for_master() {
     use sha2::Digest;
     let zip = b"nightly zip".to_vec();

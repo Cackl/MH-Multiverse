@@ -187,30 +187,12 @@ fn check_nightly(data: &[u8], digests: &[(u64, String)]) -> Result<(), String> {
     }
 }
 
-/// nightly.link sends the zip from GitHub's artifact storage on Azure.
-fn redirect_allowed(url: &reqwest::Url) -> bool {
-    let host = url.host_str().unwrap_or_default();
-    url.scheme() == "https"
-        && (host == "nightly.link" || host.ends_with(".blob.core.windows.net") || host.ends_with(".githubusercontent.com"))
-}
-
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("mh-multiverse/{APP_VERSION}"))
         .https_only(true)
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(std::time::Duration::from_secs(30))
-        // ponytail: a host list, so a move of GitHub's storage stops updates with this error until it's added.
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() > 5 {
-                attempt.error("too many redirects")
-            } else if redirect_allowed(attempt.url()) {
-                attempt.follow()
-            } else {
-                let host = attempt.url().host_str().unwrap_or_default().to_string();
-                attempt.error(format!("nightly.link sent the download to {host}, which Multiverse doesn't download from"))
-            }
-        }))
         .build()
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
