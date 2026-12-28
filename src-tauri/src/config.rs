@@ -600,6 +600,16 @@ pub fn cmd_save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), S
     save_config(&app, &config)
 }
 
+/// The saved pak name a profile keeps on save. Only a download sets it, so the UI can't point it at
+/// another file. A new link drops it, so the next download doesn't overwrite a file other profiles
+/// on the old link still use.
+fn kept_manifest_pak(existing: Option<&Server>, new_url: &str) -> String {
+    existing
+        .filter(|s| s.manifest_url.trim() == new_url.trim())
+        .map(|s| s.manifest_pak.clone())
+        .unwrap_or_default()
+}
+
 /// Add or update a server. Encrypts the password before storing.
 /// `password` is the plaintext supplied from the frontend (empty = unchanged).
 #[tauri::command]
@@ -625,8 +635,7 @@ pub fn upsert_server(
         encrypt_password(&password)?
     };
 
-    // Only a download sets the saved pak name, so the UI can't point it at another file.
-    let manifest_pak = config.servers.iter().find(|s| s.id == server.id).map(|s| s.manifest_pak.clone()).unwrap_or_default();
+    let manifest_pak = kept_manifest_pak(config.servers.iter().find(|s| s.id == server.id), &server.manifest_url);
     let updated = Server {
         password_enc: enc,
         password_nonce: nonce,
