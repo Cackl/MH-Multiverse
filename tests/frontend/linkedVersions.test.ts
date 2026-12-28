@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newLinked, serverFolder, usedBy, withExes } from '../../src/lib/linkedVersions'
+import { newLinked, usedBy, withExes } from '../../src/lib/linkedVersions'
 import type { LinkedInstall, Server } from '../../src/lib/store'
 
 const entry = (name: string, version: string): LinkedInstall =>
@@ -20,13 +20,6 @@ describe('withExes', () => {
     expect(withExes(entry('', ''), 'g', 's', '1.48', null).name).toBe('1.48')
     expect(withExes(entry('1.52', '1.52'), 'g', 's', '1.48', null).name).toBe('1.48')
     expect(withExes(entry('Mine', '1.52'), 'g', 's', '1.48', null).name).toBe('Mine')
-  })
-})
-
-describe('serverFolder', () => {
-  it('is the folder holding the exe', () => {
-    expect(serverFolder('D:\\Games\\MHServerEmu-v48\\MHServerEmu.exe')).toBe('MHServerEmu-v48')
-    expect(serverFolder('')).toBe('')
   })
 })
 

@@ -4,10 +4,10 @@
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, gameRunning, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { fullVersion, versionMatch } from '../../lib/versionCaps'
-  import { newLinked, serverFolder, usedBy, withExes } from '../../lib/linkedVersions'
+  import { newLinked, usedBy, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
-  import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
-  import { releases, releaseErrors, checking, checkRelease, confirmInstall, installRelease, markUninstalled } from '../../lib/jarvisRelease'
+  import { JARVIS_ABOUT, JARVIS_RELEASES, formatSize, jarvisAction, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
+  import { releases, releaseErrors, checkRelease, confirmInstall, installRelease, markUninstalled } from '../../lib/jarvisRelease'
   import IntegrationCard, { openCard } from './integrations/IntegrationCard.svelte'
   import Dropdown from '../Dropdown.svelte'
 
@@ -170,7 +170,8 @@
   <!-- New exes on the active version are a switch, which is refused while the server, game or an update runs. -->
   {@const locked = active && !!$switchBlocked}
   {@const users = usedBy(l, $appConfig.servers, $appConfig.active_linked_id)}
-  <IntegrationCard id={`linked-${l.id}`} title={l.name || 'Unnamed'} subtitle={serverFolder(l.server_exe) || 'No server'}>
+  <!-- The saved version stands in for the detected one while detection runs. A version picked by hand stays short. -->
+  <IntegrationCard id={`linked-${l.id}`} title={l.name || 'Unnamed'} subtitle={i.found || !i.known ? fullVersion(i.found ?? l.version) : l.version} flush>
     <svelte:fragment slot="actions">
       {#if l.custom}<span class="tag">Experimental</span>{/if}
       <span class="lv-version" class:warn={i.match === 'mismatch'}>
@@ -183,91 +184,124 @@
       {/if}
     </svelte:fragment>
 
-    <div class="lv-edit">
-      <span class="field-label">Name</span>
-      <input type="text" class="lv-name-input" value={l.name}
-        on:change={(e) => save({ ...l, name: e.currentTarget.value.trim() })} />
-      <span></span>
+    <div class="row">
+      <div class="row-text">
+        <span class="row-name">Game</span>
+        {#if i.match === 'mismatch'}
+          <span class="row-desc warn">Client {fullVersion(i.client ?? '')}, server {fullVersion(i.server ?? '')}</span>
+        {/if}
+      </div>
+      <div class="field-value path-value row-path" use:tip={l.game_exe}><bdi>{l.game_exe || 'Not set'}</bdi></div>
+      {#if !locked}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'game_exe')}>Browse</button>{/if}
+    </div>
 
-      <span class="field-label">Game</span>
-      <div class="field-value path-value" use:tip={l.game_exe}>{l.game_exe || 'Not set'}</div>
-      {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'game_exe')}>Browse</button>{/if}
-
-      <span class="field-label">Version</span>
-      {#if i.match === 'mismatch'}
-        <span class="lv-value warn">Client {fullVersion(i.client ?? '')}, server {fullVersion(i.server ?? '')}</span>
-      {:else if i.found || !i.known}
-        <!-- Detected, so the exact build is known. A version picked by hand stays short. -->
-        <span class="lv-value">{i.found ? fullVersion(i.found) : l.version}</span>
-      {:else}
-        <div class="lv-select">
-          <Dropdown label="Version" value={l.version} options={VERSIONS.map(v => ({ value: v, label: v }))}
-            onChange={(version) => save({ ...l, version })} />
-        </div>
-      {/if}
-      <span></span>
-
-      {#if l.game_exe && jarvis[l.game_exe]}
-        {@const js = jarvis[l.game_exe]}
-        {@const jl = jarvisLabel(js, i.client)}
-        {@const r = $releases[l.game_exe] ?? null}
-        {@const act = jarvisAction(js, r, i.client)}
-        <span class="field-label">Jarvis</span>
-        <div class="lv-jarvis">
-          <span class="lv-value" class:warn={jl.warn}>
-            {jl.text}{#if r && (act === 'install' || act === 'update')}. {releaseNote(r)}{:else if js.kind === 'none' && $checking[l.game_exe]}. Checking github.com/Crypto137/Jarvis{:else if js.kind === 'none' && $releaseErrors[l.game_exe]}. {$releaseErrors[l.game_exe]}{/if}
+    {#if i.known && !i.found}
+      <div class="row">
+        <div class="row-text">
+          <span class="name-line">
+            <span class="row-name">Version</span>
+            <button class="info-btn" aria-label="About Version" use:tip={"The game version couldn't be detected. Pick the one this install is."}>?</button>
           </span>
-          {#if js.kind !== 'other'}
-            {@const url = r?.html_url ?? JARVIS_RELEASES}
-            <button class="btn btn-sm btn-outline" use:tip={url} on:click={() => openUrl(url)}>Jarvis GitHub</button>
+        </div>
+        <div class="row-control">
+          <Dropdown label="Version" value={l.version} options={VERSIONS.map(v => ({ value: v, label: v }))}
+            onChange={(version) => save({ ...l, version })} --dd-width="100%" />
+        </div>
+      </div>
+    {/if}
+
+    {#if l.game_exe}
+      <!-- Shown before jarvis_status answers, so the row doesn't pop in. Its status and button fill in after. -->
+      {@const js = jarvis[l.game_exe] ?? null}
+      {@const r = $releases[l.game_exe] ?? null}
+      {@const act = js ? jarvisAction(js, r, i.client) : null}
+      <!-- A Jarvis built for another client. The client's version is in the card's subtitle. -->
+      {@const wrongBuild = js?.kind === 'jarvis' && !!js.target && !!i.client && js.target !== i.client ? js.target : ''}
+      {@const checkError = js?.kind === 'none' ? $releaseErrors[l.game_exe] : ''}
+      {@const source = r ? `${formatSize(r.size)} from github.com/Crypto137/Jarvis` : ''}
+      <div class="row">
+        <div class="row-text">
+          <span class="name-line">
+            <span class="row-name">Jarvis</span>
+            <button class="info-btn" aria-label="About Jarvis" use:tip={JARVIS_ABOUT}>?</button>
+            {#if js?.kind === 'jarvis'}
+              <span class="row-value" class:warn={!!wrongBuild}>{js.version ?? 'Installed'}</span>
+            {:else if js?.kind === 'other'}
+              <span class="row-value warn">Another dinput8.dll</span>
+            {/if}
+          </span>
+          {#if wrongBuild}
+            <span class="row-desc warn">Built for {wrongBuild}</span>
+          {:else if checkError}
+            <span class="row-desc warn">{checkError}</span>
           {/if}
         </div>
-        {#if locked || installing === l.game_exe}
-          <span class="lv-value">{installing === l.game_exe ? 'Installing' : ''}</span>
-          {:else if r && act === 'install'}
-            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
-          {:else if r && act === 'update'}
-            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
-          {:else if act === 'uninstall'}
-            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => removeJarvis(l)}>Uninstall</button>
-          {:else if js.kind === 'none' && $releaseErrors[l.game_exe]}
-            <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe, true)}>Check again</button>
-          {:else}
-            <span></span>
-          {/if}
-      {/if}
+        {#if js?.kind !== 'other'}
+          {@const url = r?.html_url ?? JARVIS_RELEASES}
+          <button class="btn btn-sm btn-outline" use:tip={url} on:click={() => openUrl(url)}>Jarvis GitHub</button>
+        {/if}
+        {#if installing === l.game_exe}
+          <span class="row-value">Installing</span>
+        {:else if locked}
+          <!-- Nothing to change while the install can't be switched. -->
+        {:else if r && act === 'install'}
+          <button class="btn btn-sm btn-outline" disabled={$gameRunning} use:tip={source} on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
+        {:else if r && act === 'update'}
+          <button class="btn btn-sm btn-outline" disabled={$gameRunning} use:tip={source} on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
+        {:else if act === 'uninstall'}
+          <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => removeJarvis(l)}>Uninstall</button>
+        {:else if checkError}
+          <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe, true)}>Check again</button>
+        {/if}
+      </div>
+    {/if}
 
-      <span class="field-label">Local server</span>
-      <div class="field-value path-value" use:tip={l.server_exe}>{l.server_exe || 'None'}</div>
-      {#if locked}<span></span>{:else}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
+    <div class="row">
+      <div class="row-text">
+        <span class="name-line">
+          <span class="row-name">Local server</span>
+          <button class="info-btn" aria-label="About Local server" use:tip={'The MHServerEmu this install runs when you host your own server.'}>?</button>
+        </span>
+      </div>
+      <div class="field-value path-value row-path" use:tip={l.server_exe}><bdi>{l.server_exe || 'None'}</bdi></div>
+      {#if !locked}<button class="btn btn-sm btn-outline" on:click={() => browse(l, 'server_exe')}>Browse</button>{/if}
+    </div>
 
-      {#if l.server_exe && missingData[l.server_exe]?.length}
-        <span class="field-label">Game data</span>
-        <span class="lv-value warn">Missing {missingData[l.server_exe].join(' and ')}, click to copy from the game</span>
+    {#if l.server_exe && missingData[l.server_exe]?.length}
+      <div class="row">
+        <div class="row-text">
+          <span class="row-name">Game data</span>
+          <span class="row-desc warn">Missing {missingData[l.server_exe].join(' and ')}</span>
+        </div>
         <button class="btn btn-sm btn-outline" on:click={() => copyGameData(l)}
           disabled={!l.game_exe || copying === l.server_exe || i.match === 'mismatch'}
           use:tip={!l.game_exe ? 'Set the game first' : i.match === 'mismatch' ? "The game and server versions don't match" : ''}>
-          {copying === l.server_exe ? 'Copying' : 'Copy'}
+          {copying === l.server_exe ? 'Copying' : 'Copy from the game'}
         </button>
-      {/if}
+      </div>
+    {/if}
 
-      <span class="field-label">Used by</span>
-      <span class="lv-value">{users.length ? users.join(', ') : 'No profiles'}</span>
-      <span></span>
-
-      <span class="field-label">Custom</span>
-      <label class="check-row">
-        <input type="checkbox" checked={l.custom} aria-label="Custom"
-          on:change={(e) => save({ ...l, custom: e.currentTarget.checked })} />
-      </label>
-      {#if active}
-        <span></span>
-      {:else}
-        <button class="btn btn-sm btn-outline" on:click={() => remove(l)}>Remove</button>
-      {/if}
-
-      {#if error && errorId === l.id}<div class="lv-error">{error}</div>{/if}
+    <div class="row">
+      <div class="row-text"><span class="row-name">Used by</span></div>
+      <span class="row-value">{users.length ? users.join(', ') : 'No profiles'}</span>
     </div>
+
+    <div class="row lv-foot">
+      <label class="field-label" for={`lv-name-${l.id}`}>Name</label>
+      <input id={`lv-name-${l.id}`} type="text" class="lv-name-input" value={l.name}
+        on:change={(e) => save({ ...l, name: e.currentTarget.value.trim() })} />
+      <span class="name-line lv-custom">
+        <span class="field-label">Custom</span>
+        <button class="info-btn" aria-label="About Custom" use:tip={'For a server build you made or changed. Turns off nightly server updates for this install.'}>?</button>
+      </span>
+      <div class="toggle-switch" class:on={l.custom} role="switch" aria-checked={l.custom} aria-label="Custom" tabindex="0"
+        on:click={() => save({ ...l, custom: !l.custom })}
+        on:keydown={(e) => e.key === 'Enter' && save({ ...l, custom: !l.custom })}></div>
+      <span class="lv-spacer"></span>
+      {#if !active}<button class="btn btn-sm btn-outline" on:click={() => remove(l)}>Remove</button>{/if}
+    </div>
+
+    {#if error && errorId === l.id}<div class="lv-error lv-card-error">{error}</div>{/if}
   </IntegrationCard>
 {/each}
 
@@ -279,29 +313,62 @@
   }
 
   .tag-active { color: var(--accent); border-color: var(--accent-dim); }
-  .lv-version, .lv-value {
+  .lv-version {
     font-size: 12px;
     color: var(--text-1);
     font-variant-numeric: tabular-nums;
+    min-width: 56px;
+    text-align: right;
   }
-  .lv-value { user-select: text; }
-  .lv-version { min-width: 56px; text-align: right; }
   .warn { color: var(--amber); }
 
-  .lv-edit {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr) auto;
-    gap: 8px 10px;
+  /* Rows as on the Launch page's Profile card: name on the left, controls on the right. */
+  .row {
+    display: flex;
     align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    min-height: 52px;
   }
-  .lv-edit .field-label { margin-bottom: 0; }
-  .lv-name-input { font-family: var(--font-body); }
-  .lv-select { justify-self: start; }
-  .lv-jarvis { display: flex; align-items: center; gap: 10px; }
-  .lv-jarvis .lv-value { flex: 1; min-width: 0; }
-  .lv-edit .lv-error { grid-column: 1 / -1; }
+  .row:first-child { border-top: none; }
+  .row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  /* As the launch option names further down this page, not the Launch page's larger ones. */
+  .row-name {
+    font-family: var(--font-head);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-1);
+  }
+  .row-desc, .row-value {
+    font-size: 12px;
+    color: var(--text-2);
+    user-select: text;
+  }
+  .row-value { color: var(--text-1); }
+  .name-line { display: flex; align-items: center; gap: 6px; }
+  .name-line .info-btn { display: inline-flex; }
+  .row-control { width: 220px; flex-shrink: 0; }
+  /* The shared path field, so paths can be selected and copied. */
+  /* Right to left, so a long path is cut at the drive and the exe stays in view. <bdi> keeps the path's own order. */
+  .row-path { flex: 0 1 420px; min-width: 0; direction: rtl; }
+
+  /* Name, Custom and Remove: set once, so they sit apart at the bottom. */
+  .lv-foot { gap: 10px; background: var(--bg-1); min-height: 0; }
+  .lv-foot .field-label { margin-bottom: 0; }
+  .lv-name-input { width: 180px; font-family: var(--font-body); }
+  .lv-custom { margin-left: 14px; }
+  .lv-spacer { flex: 1; }
+
   .lv-error {
     font-size: 12px;
     color: var(--text-error);
   }
+  .lv-card-error { padding: 0 14px 12px; }
 </style>
