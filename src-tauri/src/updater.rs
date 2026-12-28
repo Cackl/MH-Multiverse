@@ -1146,6 +1146,8 @@ pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
 }
 
 /// A new server only goes into a folder that is empty or not there yet, so nothing is overwritten.
+/// `install_server` relies on this: when an install fails it deletes everything in the folder. Keep
+/// the two together, and never let a non-empty folder past this check.
 fn check_install_dir(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() {
         return Err("Pick a full folder path to install to.".into());
@@ -1211,7 +1213,8 @@ pub async fn install_server(app: AppHandle, version: String, dir: String, releas
             Ok(exe.to_string_lossy().into_owned())
         }
         Err(e) => {
-            // The folder was empty or new, so everything in it now came from this install.
+            // check_install_dir passed above, so the folder was empty or new and everything in it now
+            // came from this install. Safe only while that check stays.
             if created {
                 let _ = std::fs::remove_dir_all(&dir);
             } else if let Ok(entries) = std::fs::read_dir(&dir) {
