@@ -13,8 +13,6 @@ export interface PastedHost {
   manifest?: string
 }
 
-import { MANIFEST_LINKS } from './jarvis'
-
 const HOST_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/
 const MAX_NAME = 64
 const VERSIONS = ['1.48', '1.52', '1.53']
@@ -40,7 +38,7 @@ export function parsePastedHost(text: string): PastedHost | null {
       https: ['1', 'true'].includes(url.searchParams.get('https') ?? ''),
       ...(name && { name }),
       ...(VERSIONS.includes(version) && { version }),
-      ...(MANIFEST_LINKS && isManifestLink(manifest) && { manifest }),
+      ...(isManifestLink(manifest) && { manifest }),
     }
   }
   if (scheme && scheme !== 'http:' && scheme !== 'https:') return null

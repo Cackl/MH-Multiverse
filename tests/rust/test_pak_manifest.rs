@@ -14,6 +14,15 @@ fn reads_crypto_manifest_and_uses_the_first_pak() {
 }
 
 #[test]
+fn skips_the_games_own_paks() {
+    for stock in ["Calligraphy.sip", "MU_CDATA.sip"] {
+        assert_eq!(parse_manifest(&manifest("https://example.com/", stock, 1)).unwrap().file, "b.sip");
+    }
+    let only_stock = r#"{"ManifestVersion":1,"CdnHost":"https://x/","PakFiles":[{"FileName":"Calligraphy.sip","Size":1,"Crc32":1}]}"#;
+    assert!(parse_manifest(only_stock).unwrap_err().contains("no patch pak"));
+}
+
+#[test]
 fn refuses_unsafe_names_sizes_and_links() {
     for name in ["../patch.sip", "a/b.sip", "C:x.sip", "a%2f.sip", "patch.dll", ".sip", "a b.sip"] {
         assert!(parse_manifest(&manifest("https://example.com/", name, 1)).is_err(), "{name}");
@@ -47,43 +56,54 @@ fn downloaded_pak_must_match_manifest_and_be_a_pak() {
 }
 
 #[test]
-fn each_server_gets_its_own_copy() {
-    assert_eq!(pak_name("Tahiti", "a1b2c3d4-e5f6", "patch.sip"), "multiverse-tahiti-patch-a1b2c3.sip");
-    assert_eq!(pak_name("  COA: Event #2 ", "9f8e7d6c", "COA_Patch.SIP"), "multiverse-coa-event-2-coa-patch-9f8e7d.sip");
-    assert_eq!(pak_name("!!!", "", "patch.sip"), "multiverse-patch.sip");
-    assert_ne!(pak_name("Tahiti", "aaaaaa", "patch.sip"), pak_name("Tahiti", "bbbbbb", "patch.sip"));
+fn each_link_gets_its_own_file() {
+    let link = "https://tahiti.example/pak-manifest.json";
+    let name = pak_name(link);
+    assert!(name.starts_with("multiverse-tahiti-example-"), "{name}");
+    assert_eq!(pak_name(&format!(" {link} ")), name, "profiles with the same link share one file");
+    assert_ne!(pak_name("https://tahiti.example/test/pak-manifest.json"), name, "same host, another link");
+    assert_ne!(pak_name("https://coa.example/pak-manifest.json"), name);
     // Our copies stay out of the dropdown and pass the name check Launch makes.
-    let name = pak_name("Café Server", "x1", "patch.sip");
-    assert!(crate::jarvis::check_pak_name(&name).is_ok());
-    assert!(crate::jarvis::user_pak_name(&name).is_err());
+    let long = format!("https://{}example/m.json", "sub.".repeat(60));
+    for link in [link, "http://127.0.0.1:8000/m.json", "https://[::1]/m.json", "https://café.example/m.json", &long] {
+        let name = pak_name(link);
+        assert!(crate::jarvis::check_pak_name(&name).is_ok(), "{name}");
+        assert!(crate::jarvis::user_pak_name(&name).is_err(), "{name}");
+        assert!(name.is_ascii() && name.len() < 100, "{name}");
+    }
+}
 
+#[test]
+fn saving_a_pak_leaves_only_the_pak() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(&name);
+    let path = dir.path().join("multiverse-a.sip");
     write_pak(&path, b"KAPGdata").unwrap();
     assert_eq!(local_copy(&path), Some((8, crc32fast::hash(b"KAPGdata"))));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
+/// Debug only, since release builds refuse http.
+#[cfg(debug_assertions)]
 #[test]
-fn profiles_with_the_same_link_share_one_file() {
-    let server = |id: &str, link: &str, pak: &str| Server {
-        id: id.into(),
-        name: id.into(),
-        host: String::new(),
-        email: String::new(),
-        is_local: false,
-        use_https: false,
-        password_enc: String::new(),
-        password_nonce: String::new(),
-        linked_id: String::new(),
-        start_server: false,
-        patch_paks: Vec::new(),
-        manifest_url: link.into(),
-        manifest_pak: pak.into(),
-    };
-    let link = "https://tahiti.example/pak-manifest.json";
-    let mut config = AppConfig::default();
-    config.servers = vec![server("main", link, "multiverse-tahiti-patch-main.sip"), server("alt", &format!(" {link} "), ""), server("other", "https://coa.example/m.json", "")];
-    assert_eq!(saved_pak(&config, &config.servers[1]), "multiverse-tahiti-patch-main.sip");
-    assert_eq!(saved_pak(&config, &config.servers[2]), "");
+fn follows_a_redirect_to_another_host() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let mut conn = conn.unwrap();
+            let mut buf = [0u8; 2048];
+            let n = conn.read(&mut buf).unwrap();
+            let reply = if buf[..n].starts_with(b"GET /link ") {
+                format!("HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            } else {
+                "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\npak".into()
+            };
+            conn.write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    let url = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/link")).unwrap();
+    let get = |max| tauri::async_runtime::block_on(get_limited(&url, max));
+    assert_eq!(get(3).unwrap(), b"pak");
+    assert!(get(2).is_err(), "the size limit holds after a redirect");
 }

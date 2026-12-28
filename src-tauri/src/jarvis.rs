@@ -407,19 +407,15 @@ pub(crate) fn trust_installed(app: &tauri::AppHandle, game_exe: &str, sha256: St
 
 // ── Login checks ─────────────────────────────────────────────────────────────
 
-/// The Launch error for a client a server that requires Jarvis would turn away, or None.
-const NEEDS_JARVIS: &str = "This server only lets in clients running Jarvis.";
-
+/// Why Jarvis won't run in this client, or None.
 fn jarvis_problem(jarvis: &DllStatus, client: Option<&str>, force_32bit: bool) -> Option<String> {
     match jarvis {
-        DllStatus::None => Some(format!("{NEEDS_JARVIS} Install it in Settings under Game installs.")),
-        DllStatus::Other => Some(format!("{NEEDS_JARVIS} The dinput8.dll in the client folder isn't Jarvis.")),
+        DllStatus::None => Some("Install it in Settings under Game installs.".into()),
+        DllStatus::Other => Some("The dinput8.dll in the client folder isn't Jarvis.".into()),
         DllStatus::Jarvis { target: Some(t), .. } if client.is_some_and(|c| c != *t) => {
-            Some(format!("{NEEDS_JARVIS} The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
+            Some(format!("The installed Jarvis is for {t}, not this {} client.", client.unwrap_or_default()))
         }
-        _ if force_32bit => Some(
-            "This server only lets in clients running Jarvis, which only loads in the 64-bit client. Turn off Force 32-bit client in Settings.".into(),
-        ),
+        _ if force_32bit => Some("It only loads in the 64-bit client. Turn off Force 32-bit client in Settings.".into()),
         _ => None,
     }
 }
@@ -437,25 +433,29 @@ fn config_is_true(server_exe: &str, key: &str) -> bool {
 }
 
 /// Run before a launch. Copies a local server's patch.sip to the client, and checks that Jarvis will
-/// run, in an allowed version, when a local server requires it. Returns the patch pak to pass with -patchpak, or why the
+/// run, in an allowed version, when the server requires it. Returns the patch pak to pass with -patchpak, or why the
 /// login would be refused, since the game itself only says a patch is required. Pak contents aren't
 /// compared: the patch pak is our own copy, and the stock paks are meant to stay unedited.
 pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<String>, String> {
     let jarvis = status(&config.game_exe);
     let installed = matches!(jarvis, DllStatus::Jarvis { .. });
     let client_game = crate::game_data::client_game_dir(&config.game_exe);
+    let problem = || jarvis_problem(&jarvis, crate::versions::client_version(&config.game_exe), config.launch_options.force_32bit);
 
     if !server.is_local {
-        // Without Jarvis nothing loads a patch pak.
-        if !installed {
-            return Ok(None);
-        }
         if !server.manifest_url.is_empty() {
-            let name = crate::pak_manifest::saved_pak(config, server);
+            if let Some(why) = problem() {
+                return Err(format!("This server's patch pak needs Jarvis. {why}"));
+            }
+            let name = crate::pak_manifest::pak_name(&server.manifest_url);
             return match check_client_pak(&config.game_exe, &name) {
                 Ok(()) => Ok(Some(name)),
                 Err(_) => Err("Download this server's patch pak before launching.".into()),
             };
+        }
+        // Without Jarvis nothing loads a patch pak.
+        if !installed {
+            return Ok(None);
         }
         // Only the first is used until Jarvis can load more than one.
         let Some(name) = server.patch_paks.first().filter(|n| !n.is_empty()) else { return Ok(None) };
@@ -480,9 +480,8 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
     if !validate && versions.trim().is_empty() {
         return Ok(patch);
     }
-    let client = crate::versions::client_version(&config.game_exe);
-    if let Some(why) = jarvis_problem(&jarvis, client, config.launch_options.force_32bit) {
-        return Err(why);
+    if let Some(why) = problem() {
+        return Err(format!("This server only lets in clients running Jarvis. {why}"));
     }
     if let Some(why) = version_problem(&jarvis, &versions) {
         return Err(format!("This server only lets in certain Jarvis versions (AllowedJarvisVersions). {why}"));

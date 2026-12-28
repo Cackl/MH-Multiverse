@@ -11,6 +11,7 @@
   - Nothing downloads until you confirm. The download must match GitHub's sha256, and the build for your client is picked for you.
   - A `dinput8.dll` that isn't Jarvis is never replaced or removed.
 - With Jarvis installed, each server profile can use a patch pak from the game's `Data/Game`, or one you add. Local servers use their own `patch.sip`.
+- Servers can share a manifest link for their patch pak, on its own or in a Server Link. Launch then offers the new pak when yours is out of date.
 - When a local server requires Jarvis (`ValidateClientPakFiles` or `AllowedJarvisVersions` in Config), Launch notes why the login would fail.
 
 ### Launch

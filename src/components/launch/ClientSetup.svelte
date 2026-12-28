@@ -12,7 +12,7 @@
   import { open } from '@tauri-apps/plugin-dialog'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, MANIFEST_LINKS, formatSize, jarvisLabel, manifestState, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
+  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -56,17 +56,20 @@
   let manifestDraft = server.manifest_url ?? ''
   let check: PakCheck | null = null
   let checking = false
-  let downloading = false
   $: manifestOn = !server.is_local && !!server.manifest_url
   $: hasJarvis = jarvis?.kind === 'jarvis'
+  $: pakKey = `${server.manifest_url ?? ''}|${gameExe}`
+  $: downloading = pakKey in $pakDownloads
 
   let checkSeq = 0
   async function checkManifest(..._deps: unknown[]) {
     if (!manifestOn) { check = null; return }
     const seq = ++checkSeq
     checking = true
+    await $pakDownloads[pakKey]?.catch(() => {})
+    if (seq !== checkSeq) return
     try {
-      const c = await invoke<PakCheck>('check_pak_manifest', { serverId: server.id })
+      const c = await invoke<PakCheck>('check_pak_manifest', { link: server.manifest_url, gameExe })
       if (seq === checkSeq) check = c
     } catch (e) {
       if (seq === checkSeq) { check = null; error = String(e) }
@@ -74,8 +77,8 @@
     if (seq === checkSeq) checking = false
   }
   // Again when the link or the game install changes. Reads the manifest only, downloads nothing.
-  $: if (hasJarvis) checkManifest(server.manifest_url, gameExe)
-  $: launchBlock = manifestOn && hasJarvis && check && check.have === null ? `Download ${check.file || 'the patch pak'} first` : ''
+  $: if (hasJarvis) checkManifest(pakKey)
+  $: launchBlock = downloading ? 'Downloading the patch pak' : manifestOn && hasJarvis && check && check.have === null ? `Download ${check.file || 'the patch pak'} first` : ''
 
   async function saveLink() {
     const url = manifestDraft.trim()
@@ -87,14 +90,20 @@
   async function downloadPak(): Promise<boolean> {
     if (!check) return false
     error = ''
-    downloading = true
+    // Drops a check still running, which compared the old copy.
+    checkSeq++
+    checking = false
+    const key = pakKey
+    const { site, size, crc32 } = check
     try {
-      check = await invoke<PakCheck>('download_manifest_pak', { serverId: server.id, site: check.site, size: check.size, crc32: check.crc32 })
+      const done = await downloadOnce(key, () => invoke<PakCheck>('download_manifest_pak', { link: server.manifest_url, gameExe, site, size, crc32 }))
+      if (key !== pakKey) return false
+      check = done
+      return done.current
     } catch (e) {
       error = String(e)
+      return false
     }
-    downloading = false
-    return !!check?.current
   }
 
   /** Run by Launch. When the manifest has a different pak, asks to download it first. Returns false to stop the launch.
@@ -195,7 +204,7 @@
     </div>
   {/if}
 
-  {#if !server.is_local && ((MANIFEST_LINKS && hasJarvis) || server.manifest_url)}
+  {#if !server.is_local && (hasJarvis || server.manifest_url)}
     <div class="row">
       <div class="row-text">
         <span class="name-line">

@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { ADD_PAK, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { describe, it, expect, vi } from 'vitest'
+import { get } from 'svelte/store'
+import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -46,6 +47,31 @@ describe('pakOptions', () => {
     expect(values(['a.sip'], '')).toEqual(['', 'a.sip', ADD_PAK])
     expect(values(['a.sip'], 'a.sip')).toEqual(['', 'a.sip', ADD_PAK])
     expect(pakOptions(['a.sip'], 'gone.sip')[2]).toEqual({ value: 'gone.sip', label: 'gone.sip (not found)' })
+  })
+})
+
+describe('downloadOnce', () => {
+  const done: PakCheck = { have: 5, site: 'example.com', file: 'patch.sip', size: 5, crc32: 7, current: true, error: null }
+
+  it('joins a running download of the same pak, and starts again after it', async () => {
+    let finish = (_: PakCheck) => {}
+    const start = vi.fn(() => new Promise<PakCheck>(r => { finish = r }))
+    const first = downloadOnce('a', start)
+    const second = downloadOnce('a', start)
+    expect(start).toHaveBeenCalledTimes(1)
+    downloadOnce('b', () => Promise.resolve(done))
+    finish(done)
+    expect(await first).toBe(done)
+    expect(await second).toBe(done)
+    expect(get(pakDownloads)).toEqual({})
+    downloadOnce('a', start)
+    expect(start).toHaveBeenCalledTimes(2)
+    finish(done)
+  })
+
+  it('clears a failed download, so it can be tried again', async () => {
+    await expect(downloadOnce('a', () => Promise.reject('no'))).rejects.toBe('no')
+    expect(get(pakDownloads)).toEqual({})
   })
 })
 

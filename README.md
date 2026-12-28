@@ -109,6 +109,7 @@ Neither method removes your settings (like server lists). To fully clean up, als
 - MH Multiverse stores passwords with OS-keychain-backed encryption. With Auto login on, the game client writes your password to its Launch.log, but MH Multiverse masks it at startup and when the game closes.
 - 1.48 and 1.53 clients always launch standalone, and MH Multiverse only injects the Overlay to 1.52 clients
 - Custom server builds don't get nightly updates
+- Server owners can share a Server Link for players to paste into Host / IP in Add Server: `mhmultiverse://add-server?name=...&host=...&https=1&version=...&manifest=...`
 - Nightly updates always install their own copy of each file. Your on/off choices are kept, and edits the update replaced can be put back from the Update/Backups pages
 
 ---
@@ -117,7 +118,7 @@ Neither method removes your settings (like server lists). To fully clean up, als
 
 - MH Multiverse checks GitHub and nightly.link for new releases of itself, MHServerEmu, Jarvis and the Overlay - these checks never download anything
 - Downloads only start from a button that names the file and where it comes from. Nothing downloads in the background
-- Downloads are checked against their signature or the sha256 GitHub lists before they're installed
+- Downloads are checked against a signature or checksum before they're installed
 - If a DLL that isn't part of the game is new or has changed, Launch asks before starting the game
 
 ---

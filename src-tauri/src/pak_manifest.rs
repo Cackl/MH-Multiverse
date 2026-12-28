@@ -3,7 +3,6 @@
 //! differs. CRC32 is what Jarvis sends at login, so a match means the server's pak check passes.
 //! Paks only: a server's link never supplies Jarvis, plugins or any other DLL.
 
-use crate::config::{load_config, save_config, AppConfig, Server};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -76,7 +75,8 @@ fn parse_manifest(text: &str) -> Result<Remote, String> {
         return Err(format!("The pak manifest is version {}. Multiverse reads version 1.", m.manifest_version));
     }
     // ponytail: Jarvis loads one patch pak, so only the first is used. Take more once Jarvis loads more.
-    let pak = m.pak_files.into_iter().next().ok_or("The pak manifest lists no paks.")?;
+    let stock = |name: &str| crate::game_data::FILES.iter().any(|f| f.eq_ignore_ascii_case(name));
+    let pak = m.pak_files.into_iter().find(|p| !stock(&p.file_name)).ok_or("The pak manifest lists no patch pak.")?;
     let name = &pak.file_name;
     let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
     if !plain || name.contains("..") || !name.to_ascii_lowercase().ends_with(".sip") || name.len() <= 4 {
@@ -91,80 +91,33 @@ fn parse_manifest(text: &str) -> Result<Remote, String> {
     Ok(Remote { url, file: pak.file_name, size: pak.size, crc32: pak.crc32 })
 }
 
-/// Each server's copy of its pak in the client's Data/Game, named so a player can tell them apart:
-/// `multiverse-<profile name>-<file>-<id>.sip`. Two servers can both call theirs patch.sip and two
-/// profiles can share a name, so the profile id ends it. The `multiverse-` prefix keeps it out of
-/// the patch pak dropdown.
-fn pak_name(server_name: &str, server_id: &str, file: &str) -> String {
-    let slug = |s: &str, max: usize| {
-        let s: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-        s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-").chars().take(max).collect::<String>()
-    };
-    let stem = file.get(..file.len().saturating_sub(4)).unwrap_or(file);
-    let id: String = server_id.chars().filter(char::is_ascii_alphanumeric).take(6).collect();
-    let parts = [slug(server_name, 24), slug(stem, 24), id];
-    let parts: Vec<&str> = parts.iter().map(|p| p.trim_matches('-')).filter(|p| !p.is_empty()).collect();
-    format!("multiverse-{}.sip", parts.join("-"))
+/// Named after the link, since two servers can both call their pak patch.sip. The `multiverse-` prefix
+/// keeps it out of the patch pak dropdown.
+pub(crate) fn pak_name(link: &str) -> String {
+    let link = link.trim();
+    let host = reqwest::Url::parse(link).map(|u| site(&u)).unwrap_or_default();
+    let host: String = host.chars().take(60).map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    format!("multiverse-{host}-{:08x}.sip", crc32fast::hash(link.as_bytes()))
 }
 
-/// The file a profile's pak is saved as: its own, or that of another profile with the same manifest
-/// link, so two accounts on one server share one file. Empty when none has been downloaded.
-pub(crate) fn saved_pak(config: &AppConfig, server: &Server) -> String {
-    let link = server.manifest_url.trim();
-    if !server.manifest_pak.is_empty() || link.is_empty() {
-        return server.manifest_pak.clone();
-    }
-    config
-        .servers
-        .iter()
-        .find(|s| s.manifest_url.trim() == link && !s.manifest_pak.is_empty())
-        .map(|s| s.manifest_pak.clone())
-        .unwrap_or_default()
+fn client_dir(game_exe: &str) -> Result<PathBuf, String> {
+    crate::game_data::client_game_dir(game_exe).ok_or_else(|| "Cannot find the client's Data/Game folder.".into())
 }
 
-/// The game install a profile plays on, as the client setup card picks it.
-fn game_exe_for(config: &AppConfig, linked_id: &str) -> String {
-    let id = if linked_id.is_empty() { &config.active_linked_id } else { linked_id };
-    config
-        .linked
-        .iter()
-        .find(|l| l.id == *id && !l.game_exe.is_empty())
-        .map_or_else(|| config.game_exe.clone(), |l| l.game_exe.clone())
-}
-
-/// The profile, with `manifest_pak` set to the file it uses, and the client's Data/Game.
-fn target(config: &AppConfig, server_id: &str) -> Result<(Server, PathBuf), String> {
-    let server = config.servers.iter().find(|s| s.id == server_id).ok_or("Server not found.")?;
-    if server.manifest_url.is_empty() {
-        return Err("This server has no manifest link.".into());
-    }
-    let dir = crate::game_data::client_game_dir(&game_exe_for(config, &server.linked_id))
-        .ok_or("Cannot find the client's Data/Game folder.")?;
-    Ok((Server { manifest_pak: saved_pak(config, server), ..server.clone() }, dir))
-}
-
-/// Redirects stay on the site the player was shown.
-fn client(site: String) -> Result<reqwest::Client, String> {
+/// Redirects may change site, as GitHub Releases does. Debug builds allow http for local testing.
+fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("mh-multiverse/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::custom(move |a| {
-            if a.previous().len() > 5 {
-                a.error("too many redirects")
-            } else if a.url().host_str() == Some(site.as_str()) && url_allowed(a.url()).is_ok() {
-                a.follow()
-            } else {
-                a.error(format!("redirected away from {site}"))
-            }
-        }))
+        .https_only(!cfg!(debug_assertions))
         .build()
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
 
 async fn get_limited(url: &reqwest::Url, max: u64) -> Result<Vec<u8>, String> {
     let site = site(url);
-    let mut resp = client(site.clone())?.get(url.clone()).send().await.map_err(|e| format!("Can't reach {site}: {e}"))?;
+    let mut resp = client()?.get(url.clone()).send().await.map_err(|e| format!("Can't reach {site}: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("{site} returned HTTP {}.", resp.status().as_u16()));
     }
@@ -209,17 +162,15 @@ fn write_pak(path: &Path, data: &[u8]) -> Result<(), String> {
     })
 }
 
-/// Reads the profile's manifest and compares the pak it names with the player's copy. Downloads
-/// nothing. A manifest that can't be read comes back in `error`, with `have` still filled in.
+/// Reads the manifest and compares the pak it names with the player's copy. Downloads nothing.
+/// A manifest that can't be read comes back in `error`, with `have` still filled in.
 #[tauri::command]
-pub async fn check_pak_manifest(app: tauri::AppHandle, server_id: String) -> Result<PakCheck, String> {
-    let (server, dir) = target(&load_config(&app), &server_id)?;
-    let link = server.manifest_url;
-    let path = (!server.manifest_pak.is_empty()).then(|| dir.join(&server.manifest_pak));
-    let have = tokio::task::spawn_blocking(move || path.and_then(|p| local_copy(&p))).await.map_err(|e| e.to_string())?;
+pub async fn check_pak_manifest(link: String, game_exe: String) -> Result<PakCheck, String> {
+    let path = client_dir(&game_exe)?.join(pak_name(&link));
+    let have = tokio::task::spawn_blocking(move || local_copy(&path)).await.map_err(|e| e.to_string())?;
     let mut check = PakCheck {
         have: have.map(|h| h.0),
-        site: reqwest::Url::parse(&link).map(|u| site(&u)).unwrap_or_default(),
+        site: reqwest::Url::parse(link.trim()).map(|u| site(&u)).unwrap_or_default(),
         ..Default::default()
     };
     match fetch_manifest(&link).await {
@@ -236,30 +187,15 @@ pub async fn check_pak_manifest(app: tauri::AppHandle, server_id: String) -> Res
 /// Downloads the pak the player was shown, after the player clicked Download. Reads the manifest
 /// again and refuses when it no longer names the same site, size and CRC32.
 #[tauri::command]
-pub async fn download_manifest_pak(app: tauri::AppHandle, server_id: String, site: String, size: u64, crc32: u32) -> Result<PakCheck, String> {
-    let (server, dir) = target(&load_config(&app), &server_id)?;
-    let r = fetch_manifest(&server.manifest_url).await?;
+pub async fn download_manifest_pak(link: String, game_exe: String, site: String, size: u64, crc32: u32) -> Result<PakCheck, String> {
+    let path = client_dir(&game_exe)?.join(pak_name(&link));
+    let r = fetch_manifest(&link).await?;
     if self::site(&r.url) != site || r.size != size || r.crc32 != crc32 {
         return Err("The server's pak manifest changed. Check it again before downloading.".into());
     }
     let data = get_limited(&r.url, r.size).await?;
     check_pak(&data, &r)?;
-    let name = match server.manifest_pak.as_str() {
-        "" => pak_name(&server.name, &server.id, &r.file),
-        saved => saved.to_string(),
-    };
-    let path = dir.join(&name);
     tokio::task::spawn_blocking(move || write_pak(&path, &data)).await.map_err(|e| e.to_string())??;
-    // Every profile with this link and no file of its own uses this one.
-    let mut config = load_config(&app);
-    let mut changed = false;
-    for s in config.servers.iter_mut().filter(|s| s.manifest_url.trim() == server.manifest_url.trim() && s.manifest_pak.is_empty()) {
-        s.manifest_pak = name.clone();
-        changed = true;
-    }
-    if changed {
-        save_config(&app, &config)?;
-    }
     Ok(PakCheck { have: Some(size), site, file: r.file, size, crc32, current: true, error: None })
 }
 
