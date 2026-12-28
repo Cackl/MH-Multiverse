@@ -17,7 +17,7 @@ The app is currently Windows-only and communicates with the server via stdin/std
 ### Game Launching
 - Multi-server profile management with optional auto-login
 - Steam or standalone launch, plus common launch options and your own arguments
-- A Get Started checklist on the Launch page that walks through linking the game and MHServerEmu and adding your first server
+- A Get Started checklist on the Launch page that walks through linking the game and MHServerEmu, and adding your first server
 - Link several game versions (1.48, 1.52, 1.53 and Custom server builds) and switch between them from the title bar, or have your server profiles automatically switch
 - Account import and restore from in-game `!account download` backups
 
@@ -40,6 +40,7 @@ The app is currently Windows-only and communicates with the server via stdin/std
 
 ### Settings and Integrations
 - Eight themes, and adjustable text size/zoom
+- [Jarvis](https://github.com/Crypto137/Jarvis) Support: install, update or uninstall Crypto137's client mod for each game version, and pick a patch pak for each server
 - MarvelHeroes Overlay: link and trust your copy, optionally inject on launch, toggle its flags, and view the loot-filter log from within Multiverse
 - Import existing profiles from Bifrost and the Overlay
 
@@ -109,6 +110,15 @@ Neither method removes your settings (like server lists). To fully clean up, als
 - 1.48 and 1.53 clients always launch standalone, and MH Multiverse only injects the Overlay to 1.52 clients
 - Custom server builds don't get nightly updates
 - Nightly updates always install their own copy of each file. Your on/off choices are kept, and edits the update replaced can be put back from the Update/Backups pages
+
+---
+
+## Network and Downloads
+
+- MH Multiverse checks GitHub and nightly.link for new releases of itself, MHServerEmu, Jarvis and the Overlay - these checks never download anything
+- Downloads only start from a button that names the file and where it comes from. Nothing downloads in the background
+- Releases from GitHub are checked against their signature or GitHub's sha256 before they're installed
+- If a DLL the game loads is new or has changed, Launch asks before starting the game
 
 ---
 

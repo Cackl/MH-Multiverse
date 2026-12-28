@@ -12,6 +12,8 @@
 | Calligraphy parsing | `lz4_flex` (LZ4 block decompression) |
 | Server updates | `reqwest` (HTTP streaming), `zip` (extraction) |
 | App self-update | `reqwest`, `sha2`, `minisign-verify` (release signatures), `semver` |
+| Jarvis and MHServerEmu releases | `reqwest`, `sha2` (GitHub's sha256 digest), `zip` (read in memory for Jarvis) |
+| Recycle Bin deletes | `windows` (`IFileOperation`) |
 | Timestamps | `chrono` |
 | SQLite | `rusqlite` (`Account.db` - read queries player-login lookups; read/write for account import and restore) |
 | Log parsing | `regex` (player login/logout extraction) |
@@ -54,6 +56,10 @@ mh-multiverse/
 │   │   ├── gameTweaks.ts         Game Tweaks recipes written into PatchDataZMultiverseTweaks.json
 │   │   ├── patchEntryEdit.ts     Advanced patch entry editor helpers: Start from list, JSON view, checks
 │   │   ├── linkedVersions.ts     Version follow-up when a linked entry's exes change
+│   │   ├── jarvis.ts             Jarvis status labels, the Install/Update/Uninstall choice, the install
+│   │   │                         and game file dialogs, patch pak dropdown options
+│   │   ├── jarvisRelease.ts      Latest Jarvis release per game exe (one GitHub check per session),
+│   │   │                         confirmInstall and installRelease
 │   │   └── versionCaps.ts        What the app offers per linked version (overlay, Steam mode,
 │   │                             Infinity XP, stock patch labels, nightly updates)
 │   └── components/
@@ -67,7 +73,9 @@ mh-multiverse/
 │       ├── OpsPanel.svelte        Server update, backup create/restore/delete
 │       ├── launch/
 │       │   ├── LaunchPanel.svelte Server profiles, credentials, game launch (shows an "Overlay" indicator when inject-on-launch is on; clicking it opens the Overlay card in Settings)
-│       │   ├── GetStarted.svelte  Launch-page checklist shown with no servers (game/server exe, game data with Copy from client, client and server version match, Server + Apache start, local account, launch options); reopened by the Servers header's ? button
+│       │   ├── GetStarted.svelte  Launch-page card shown with no servers: Game, Jarvis (optional, Install or Update), Join a server, Host your own server. Reopened by the Servers header's ? button
+│       │   ├── ClientSetup.svelte The Launch page's Profile card: account, game install, Jarvis status, patch pak dropdown or manifest link
+│       │   ├── LocalServerSetup.svelte  Set up a local server dialog: an MHServerEmu exe the player has or the 1.52 GitHub release, game data, local profile
 │       │   └── ServerModal.svelte Add/edit server dialog; tabs Remote / Local / From Backup. Local
 │       │                          profiles on an Account.db server sync the account on Save
 │       │                          (accountCommands.ts); From Backup imports or restores by storage mode
@@ -100,9 +108,9 @@ mh-multiverse/
 │       │       ├── PatchesPanel.svelte   Advanced: PatchData file list, enable/disable
 │       │       └── PatchEditorModal.svelte  Per-file patch entry editor
 │       └── settings/
-│           ├── AppPanel.svelte    Settings: linked versions, launch options, display, integrations
+│           ├── AppPanel.svelte    Settings: game installs, launch options, display, integrations
 │           │                      (overlay link/trust/flags/loot log), about
-│           ├── LinkedVersions.svelte  Settings list of linked versions: an IntegrationCard each, opened to edit Name, Client, Server, Version, Custom
+│           ├── LinkedVersions.svelte  Settings > Game installs: an IntegrationCard per linked version with Game, Jarvis, Local server, Game data and Used by rows, Name, Custom and Remove
 │           └── integrations/      Integrations page building blocks
 │               ├── IntegrationCard.svelte     Collapsible card shell (title, subtitle, optional head actions); one per integration and per linked version; openCard(id) pre-opens one for deep links
 │               ├── OverlayIntegration.svelte  MarvelHeroesOmega Overlay card: folder/trust, inject toggle and Inject now, flags, loot log
@@ -125,6 +133,10 @@ mh-multiverse/
 │   │   │                         management (load, save, reset, merge) for both definitions
 │   │   │                         and schedule rules
 │   │   ├── game_data.rs          Copies Calligraphy.sip and mu_cdata.sip from the client to the server when missing
+│   │   ├── jarvis.rs             Jarvis detection, install and Uninstall, patch paks, the game folder
+│   │   │                         trust check and the local server login checks run before Launch
+│   │   ├── pak_manifest.rs       Pak manifest links: read a server's manifest, download its patch pak
+│   │   ├── recycle.rs            Moves a file or folder to the Recycle Bin, or refuses
 │   │   ├── versions.rs           Game version (1.48 / 1.52 / 1.53) of a client exe, server dll or save
 │   │   ├── launcher.rs           launch_game (spawn with args), LaunchedGame (last launched game), game_is_running (sysinfo poll)
 │   │   ├── ini.rs                Config.ini / ConfigOverride.ini read/write with diff-only saving
@@ -135,9 +147,11 @@ mh-multiverse/
 │   │   ├── calligraphy.rs        Calligraphy.sip pak reader, blueprint/prototype directory
 │   │   │                         parsing, prototype search, ID/GUID/path resolution
 │   │   ├── updater.rs            Nightly build update (download/extract/install),
-│   │   │                         backup create/list/restore/delete with manifests
+│   │   │                         backup create/list/restore/delete with manifests,
+│   │   │                         new server install from the GitHub release
 │   │   ├── app_update.rs         MH Multiverse self-update: GitHub Releases check, verified
-│   │   │                         download, portable exe swap or MSI install
+│   │   │                         download, portable exe swap or MSI install. Also the Overlay,
+│   │   │                         Jarvis and MHServerEmu release checks and downloads
 │   │   ├── accounts.rs           Account export (!account download JSON) import and restore;
 │   │   │                         Download/ folder scanning, ID remapping, Add/Replace modes;
 │   │   │                         JSON-storage restore; read-only account/password checks
@@ -270,7 +284,7 @@ Seven state objects are registered via `.manage()` in `lib.rs`:
 
 ### Rust Modules
 
-**`config.rs`** - `AppConfig` is the root persisted configuration. Stored as `multiverse.json` in the OS app data directory (`%APPDATA%\com.mhmultiverse.app\`). Passwords are encrypted with AES-256-GCM; the 256-bit key is stored in and retrieved from the OS keychain via `keyring`. Each config-mutating command loads the full config from disk, modifies the relevant field, and writes back - there is no in-process config cache on the Rust side. `AppConfig` includes an `overlay` field (`OverlayConfig`, defined in `overlay/mod.rs`, `#[serde(default)]` so older files load unchanged). It also includes a `console_presets` field (`Vec<String>`) for persisted command shortcut strings shown in the server panel. Server struct includes is_local (bool) and use_https (bool) fields; is_local suppresses host storage and triggers Config.ini-derived URL building at launch time. `linked` (`Vec<LinkedInstall>`) holds client and server pairs per game version, and `active_linked_id` names the one in use. The active entry is copied into `game_exe`, `server_exe` and `launch_options.no_steam`, so nothing else reads `linked`. The Settings setters write back into the active entry, and new exes there detect its version again (a name that was only the old version follows it). A config from before linked installs becomes one entry named after its detected version the first time it loads. `app_version` records the app version that last loaded the file. When it differs from the running one, or the file can't be parsed, `load_config` first copies the file to `multiverse.json.bak` (one copy, replaced at each upgrade), so a migration can be undone by hand. An unparseable file is left on disk as it is.
+**`config.rs`** - `AppConfig` is the root persisted configuration. Stored as `multiverse.json` in the OS app data directory (`%APPDATA%\com.mhmultiverse.app\`). Passwords are encrypted with AES-256-GCM; the 256-bit key is stored in and retrieved from the OS keychain via `keyring`. Each config-mutating command loads the full config from disk, modifies the relevant field, and writes back - there is no in-process config cache on the Rust side. `AppConfig` includes an `overlay` field (`OverlayConfig`, defined in `overlay/mod.rs`, `#[serde(default)]` so older files load unchanged). It also includes a `console_presets` field (`Vec<String>`) for persisted command shortcut strings shown in the server panel. Server struct includes is_local (bool) and use_https (bool) fields; is_local suppresses host storage and triggers Config.ini-derived URL building at launch time. `linked` (`Vec<LinkedInstall>`) holds client and server pairs per game version, and `active_linked_id` names the one in use. The active entry is copied into `game_exe`, `server_exe` and `launch_options.no_steam`, so nothing else reads `linked`. The Settings setters write back into the active entry, and new exes there detect its version again (a name that was only the old version follows it). A config from before linked installs becomes one entry named after its detected version the first time it loads. `app_version` records the app version that last loaded the file. When it differs from the running one, or the file can't be parsed, `load_config` first copies the file to `multiverse.json.bak` (one copy, replaced at each upgrade), so a migration can be undone by hand. An unparseable file is left on disk as it is. `Server` also holds `patch_paks` (only the first is passed), `manifest_url` and `manifest_pak` (set only by a manifest download, so the UI can't point it at another file). `trusted_game_files` maps each game folder (lowercased) to the code files the player allowed there, file name to sha256.
 
 **`server.rs`** - Server lifecycle management and player session tracking. `start_server` spawns MHServerEmu with piped stdin/stdout/stderr and assigns it to a Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`). Four named background threads are spawned per server start (`mhserver-stdout-reader`, `mhserver-stderr-reader`, `mhserver-log-batcher`, `mhserver-watcher`): stdout/stderr readers, a batcher that collects log lines and emits them to the frontend in batches (up to 50 lines per 50ms flush interval), and a watcher thread that polls `try_wait()` every 150ms to detect process exit, clearing `proc.child` and emitting `server-stopped` when it does. The watcher is the sole source of truth for exit state - `server_is_running` just reads `proc.child.is_some()` rather than also calling `try_wait()` itself. `start_server` performs a pre-flight TcpStream::connect check against the configured WebFrontend Port before spawning, returning a clear error if the port is already in use.
 
@@ -278,7 +292,7 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 
 **`events.rs`** - File I/O for `Events.json` / `EventsOverride.json` and `EventSchedule.json` / `EventScheduleOverride.json` in `Data/Game/LiveTuning/`. Both file pairs follow the same override pattern: the override file takes precedence if it exists, otherwise the default file is read. `Events.json` is a JSON object keyed by event ID; `EventSchedule.json` is a JSON array. Read functions deserialise into `EventDefinition` and `ScheduleRule` structs respectively. Write functions always target the override file. `reset_*_override` copies the default file over the override; `merge_*_override` adds any entries present in the default but missing from the override (by ID for events, by name for rules), without overwriting existing override entries. For the Simple view, `load_stock_events` reads the stock files whether or not overrides exist, and `save_event_bundle` saves custom events in one go: their tuning files in `LiveTuning/Events/Multiverse/LiveTuningData<slug>.json`, then both override files together (a schedule naming an id missing from the events list loses that rule), then deleted events' files moved aside to `<name>.<timestamp>.bak`. Custom event ids start with `zzMultiverse_`.
 
-**`launcher.rs`** - Spawns the game client as a detached process with command-line arguments derived from the active server profile and launch options. Credentials are decrypted from the config at launch time. For local servers, the siteconfigurl host is derived at launch time from WebFrontend.Port in Config.ini via ini::read_merged_value. For remote servers, normalize_host strips any scheme and path from the stored host before building the URL; use_https determines the scheme. game_is_running uses sysinfo to check for a process running the linked game exe or its `Binaries\Win32`/`Win64` sibling. It compares full paths because 1.52 and 1.53 both ship MarvelHeroesOmega.exe (1.48 has MarvelHeroes2016.exe), and falls back to the file name when a process's path can't be read. After a successful spawn, `launch_game` stores the game as a `Game` (PID plus the `Child`) in `LaunchedGame`, then hands it and a copy of the overlay config to `overlay::on_game_spawned`, which returns immediately unless overlay injection is enabled and trusted. `game_is_running` finds the linked install's game and so also sees it when started elsewhere; `LaunchedGame` knows only our own launch.
+**`launcher.rs`** - Spawns the game client as a detached process with command-line arguments derived from the active server profile and launch options. Credentials are decrypted from the config at launch time. For local servers, the siteconfigurl host is derived at launch time from WebFrontend.Port in Config.ini via ini::read_merged_value. For remote servers, normalize_host strips any scheme and path from the stored host before building the URL; use_https determines the scheme. game_is_running uses sysinfo to check for a process running the linked game exe or its `Binaries\Win32`/`Win64` sibling. It compares full paths because 1.52 and 1.53 both ship MarvelHeroesOmega.exe (1.48 has MarvelHeroes2016.exe), and falls back to the file name when a process's path can't be read. After a successful spawn, `launch_game` stores the game as a `Game` (PID plus the `Child`) in `LaunchedGame`, then hands it and a copy of the overlay config to `overlay::on_game_spawned`, which returns immediately unless overlay injection is enabled and trusted. `game_is_running` finds the linked install's game and so also sees it when started elsewhere; `LaunchedGame` knows only our own launch. Before spawning, `launch_game` refuses while `jarvis::untrusted` lists a file (the Launch button asks about them first, so this only catches one changed since), then runs `jarvis::prepare` off the async runtime, which returns the patch pak to pass as `-patchpak=<name>` or why the server would refuse the login.
 
 **`overlay/`** - Integrates the third-party MarvelHeroesOmega Overlay (closed source, not part of this project; none of its files are bundled or redistributed). Multiverse never runs any overlay executable: the overlay is a native DLL (`MhClientHook.dll`) that runs inside the game process, so it lives and dies with the game.
 - *Trust (TOFU)*: the user links the overlay folder (`overlay_set_dir`, canonicalised, must contain `MhClientHook.dll`) and presses Trust. `scan_set` hashes (SHA-256) a fixed allowlist: the DLL, `terminals.bin`, `enum-names.bin`, the loot-filter default JSON, the injector (`MhInject.exe`, `MhInject.dll`, its `deps.json` and `runtimeconfig.json`, `MarvelHeroes.Injection.Core.dll`), and the portraits/icons/fonts/textures folders. Flags, panel layout JSON, the overlay's launcher, legacy exes and its updater are never hashed. The per-file hashes and a combined set hash are stored in `multiverse.json`. A symlink or subfolder inside an asset folder cannot be hashed: Trust refuses it, and one appearing later shows as `added`. Status is derived live: `not_linked`, `missing`, `untrusted`, `trusted`, or `changed` (with `changed:`/`missing:`/`added:` lines). There is no known-hash list in the repo. Changing folder or untrusting also switches injection off.
@@ -300,9 +314,15 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 
 **`calligraphy.rs`** - Reads MHServerEmu's `Calligraphy.sip` pak file (LZ4-compressed entries with a `KAPG` signature). Parses the `Blueprint.directory` and `Prototype.directory` files within the pak to build a `PrototypeCatalogue` with indices by runtime ID, path, and GUID. The catalogue is cached per sip file path and rebuilt automatically if the server executable changes. Prototype search supports multi-prefix category filtering and case-insensitive matching against both path and display name.
 
-**`updater.rs`** - Downloads nightly builds from `nightly.link/Crypto137/MHServerEmu/...` (the `windows-v48`, `-v52` or `-v53` workflow, matching the server's own game version), extracts them, and overlays onto the server directory. The update flow: check availability (HTTP range probe) → download with progress events → extract to staging dir → pre-update backup of the selected targets, every file the install will replace and the user's copies of stock files switched the other way → copy to server dir (a failure rolls back from that backup) → keep the user's on/off choice for switched stock files. The targets are not copied back, so upstream fixes always land. Files the app had edited (a `.json.bak` beside them) that the install replaced are reported, and `put_back_edits` copies them back from the pre-update backup after backing up the update's copies as a pre-restore backup. `cancel_update` stops it at the next check before the install, which can't be cancelled. Backups are stored in `{server_dir}/Backups/{timestamp}/` with a `manifest.json` (an id taken in the same second gets a `-1`, `-2` suffix). The manifest's `replaced` lists the files an update overwrote. A plain Restore leaves them out, so it can't put the old server back. Roll Back Update (`restore_backup` with `roll_back`) copies them back too, which puts the old build back. Files new in the newer build stay. A Restore first makes a "pre-restore" backup of the files it will replace. A roll back's pre-restore backup also holds the newer server files and the versions, so its Undo Roll Back is the same roll back in reverse. After each update, restore or Restore My Edits, the oldest automatic (pre-update and pre-restore) backups beyond `keep_auto_backups` (default 10, 0 keeps all) are deleted, never the one just restored from. Manual backups are never deleted. `Calligraphy.sip` and `mu_cdata.sip` are blacklisted from backups.
+**`updater.rs`** - Downloads nightly builds from `nightly.link/Crypto137/MHServerEmu/...` (the `windows-v48`, `-v52` or `-v53` workflow, matching the server's own game version), extracts them, and overlays onto the server directory. The update flow: check availability (HTTP range probe) → download with progress events → extract to staging dir → pre-update backup of the selected targets, every file the install will replace and the user's copies of stock files switched the other way → copy to server dir (a failure rolls back from that backup) → keep the user's on/off choice for switched stock files. The targets are not copied back, so upstream fixes always land. Files the app had edited (a `.json.bak` beside them) that the install replaced are reported, and `put_back_edits` copies them back from the pre-update backup after backing up the update's copies as a pre-restore backup. `cancel_update` stops it at the next check before the install, which can't be cancelled. Backups are stored in `{server_dir}/Backups/{timestamp}/` with a `manifest.json` (an id taken in the same second gets a `-1`, `-2` suffix). The manifest's `replaced` lists the files an update overwrote. A plain Restore leaves them out, so it can't put the old server back. Roll Back Update (`restore_backup` with `roll_back`) copies them back too, which puts the old build back. Files new in the newer build stay. A Restore first makes a "pre-restore" backup of the files it will replace. A roll back's pre-restore backup also holds the newer server files and the versions, so its Undo Roll Back is the same roll back in reverse. After each update, restore or Restore My Edits, the oldest automatic (pre-update and pre-restore) backups beyond `keep_auto_backups` (default 10, 0 keeps all) are deleted, never the one just restored from. Manual backups are never deleted. `Calligraphy.sip` and `mu_cdata.sip` are blacklisted from backups. `install_server` (Set up a local server) installs an MHServerEmu GitHub release into an empty or new folder: the zip from `app_update::download_server_release` (GitHub's sha256 required), extracted, then refused and cleaned out unless `MHServerEmu\MHServerEmu.exe` is there and built for the install's game version.
 
-**`app_update.rs`** - Self-update for MH Multiverse itself. Checks `api.github.com/repos/Cackl/MH-Multiverse/releases`, picks the highest published `vX.Y.Z` (skipping drafts and prereleases), and returns notes for every newer release, flagging any whose body contains a `## Breaking Changes` heading. Installs re-fetch the release by tag and refuse to touch the running exe unless the download carries a valid minisign signature from the embedded `PUBKEY`, names the expected file in its trusted comment, and (exe) reports the expected version in its version resource. See [Releasing](#releasing-signed-updates).
+**`app_update.rs`** - Self-update for MH Multiverse itself. Checks `api.github.com/repos/Cackl/MH-Multiverse/releases`, picks the highest published `vX.Y.Z` (skipping drafts and prereleases), and returns notes for every newer release, flagging any whose body contains a `## Breaking Changes` heading. Installs re-fetch the release by tag and refuse to touch the running exe unless the download carries a valid minisign signature from the embedded `PUBKEY`, names the expected file in its trusted comment, and (exe) reports the expected version in its version resource. See [Releasing](#releasing-signed-updates). The same HTTP client (HTTPS only, redirects only to GitHub hosts, the size GitHub lists must match) fetches Jarvis from `Crypto137/Jarvis` and MHServerEmu releases from `Crypto137/MHServerEmu`. Those carry no minisign signature, so `check_sha256` compares the download with the `sha256:` digest GitHub lists for the asset, and refuses when GitHub lists none. See [Jarvis Install](#jarvis-install).
+
+**`jarvis.rs`** - Jarvis (Crypto137's client mod, a `dinput8.dll` beside the game exe). `status` reads the DLL without loading it: a `[Jarvis]` marker means Jarvis, the client build it targets is the one game version string in it (`versions::jarvis_target_in`) and its version is `<version>-<commit>` from the strings beside the About tab's `JARVIS %s (%s`. Anything else is `Other`, which Install and Uninstall never touch. `install_bytes` and `remove` are described in [Jarvis Install](#jarvis-install). Patch paks: `list_patch_paks` offers the `.sip` files in the client's `Data/Game` other than the stock paks and Multiverse's `multiverse-` copies, and `add_patch_pak` copies one in after checking its pak signature. *Game folder trust*: `code_files` hashes `dinput8.dll` and every `*.dll` in `Plugins` beside the exe Launch runs (Jarvis's plugin loader runs a plugin's start-up code before it can refuse itself). `untrusted` lists the ones `trusted_game_files` doesn't have with the same hash, the Launch button shows them (`gameFilesPrompt`) and `trust_game_files` stores the hashes the player was shown. A Jarvis that Install wrote is trusted at once (`trust_installed`). *Login checks*: `prepare` copies a local server's `Data/Game/patch.sip` into the client as `multiverse-<id>.sip` (again only when size or modified time differ, removed when the server has none) and, with `ValidateClientPakFiles` or `AllowedJarvisVersions` set, refuses with the reason when Jarvis is missing, for another build, skipped by Force 32-bit client or not an allowed version. For a remote profile it returns the manifest's pak or the first saved pak, and refuses when that file is missing.
+
+**`pak_manifest.rs`** - Pak manifest links in Crypto137's format (`ManifestVersion`, `CdnHost`, `PakFiles` with `FileName`, `Size`, `Crc32`). HTTPS only, redirects stay on the same site, the manifest is capped at 64 KB and a pak at 256 MB, and `FileName` must be a bare `.sip` name. `check_pak_manifest` compares the first pak with the player's copy by size and CRC32 and downloads nothing. `download_manifest_pak` runs only from the Download button: it reads the manifest again, refuses if the site, size or CRC32 changed since the player was shown them, checks the download against that size and CRC32 and the pak signature, and writes `multiverse-<profile>-<file>-<id>.sip` through a `.part` file (profiles with the same link share it). A manifest only ever supplies a pak, never a DLL. Links show only in dev builds (`MANIFEST_LINKS`) until servers publish manifests.
+
+**`recycle.rs`** - `recycle` moves a file or folder to the Recycle Bin through `IFileOperation` with `FOFX_RECYCLEONDELETE`. A progress sink cancels any delete that would skip the bin (a network drive, the bin turned off), so it errors and deletes nothing. Used by Uninstall Jarvis and Delete backup. Under `cargo test` it deletes directly, so tests don't fill the real bin.
 
 **`accounts.rs`** - Parses `!account download` JSON exports and writes them into `Account.db` in one of two modes. Both modes, and the JSON-save restore, first compare the game build in the export's Player save header (u32 size, varint archive version, varint build) with the server's detected version, and refuse a save from another game version. Add creates a new account: uniqueness-checked against existing Email/PlayerName, with optional overrides for both plus the password (falling back to the export's own PasswordHash/Salt if no new password is given). Replace overwrites only the game-data of an existing account identified by `target_id` — Email, PlayerName, Password, UserLevel, and Flags on the Account row are never touched, so the caller (`ServerModal`'s Restore tab) is responsible for verifying the file actually belongs to the target before invoking it. Both modes route through `insert_player_data`, which assigns every entity (Player, Avatar, TeamUp, Item, ControlledEntity) a fresh DbGuid and rewrites ContainerDbGuid references through an in-memory remap table — this remapping is entirely self-contained per file, so it has no dependency on the file's original account ID matching anything. `scan_download_backups` lists candidate files from `<game_exe_dir>/Download/` by filename pattern (`0x{IdHex}_{PlayerName}_{yyyy-MM-dd_HH.mm.ss}.json`) without parsing them, so the frontend can offer a quick-select list before committing to a full parse. All writes run inside a transaction and are guarded by `server_process_is_running` to avoid DB lock contention with a live MHServerEmu process.
 
@@ -460,6 +480,8 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `put_back_edits` | `server_exe: String, backup_id: String` | `()` | Back up the update's copies of the edited files a pre-update backup's update replaced, then copy the user's back |
 | `delete_backup` | `server_exe: String, backup_id: String` | `()` | Move backup directory to the Recycle Bin |
 | `get_backups_dir` | `server_exe: String` | `String` | Return Backups directory path |
+| `suggest_server_dir` | `game_exe, version: String` | `Option<String>` | An empty folder name beside the game's folder for a new server, `MHServerEmu <version>` |
+| `install_server` | `version, dir, release_tag: String` | `String` | Install an MHServerEmu release into an empty or new folder, refuse one for another game version. Returns its MHServerEmu.exe. Shares the update lock and progress events |
 
 ### App Update (`app_update.rs`)
 
@@ -468,6 +490,27 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `check_app_update` | - | `AppUpdateInfo` | Latest release vs running version, with notes for all newer releases |
 | `check_overlay_update` | - | `OverlayUpdateInfo` | Installed `MhClientHook.dll` version vs the latest overlay release; reports only, installs nothing |
 | `install_app_update` | `version: String` | `()` | Download, verify and install that release, then exit/relaunch |
+| `check_jarvis_release` | `game_exe: String` | `JarvisReleaseInfo` | Latest release on `Crypto137/Jarvis`: tag, size, release page and whether it's newer than the installed Jarvis. Installs nothing |
+| `install_jarvis_release` | `game_exe, version, tag: String` | `DllStatus` | Re-fetch release `tag`, download its one Jarvis zip into memory, check GitHub's sha256, install the build for this client and trust it. Only from a click after `confirmInstall` |
+| `check_server_release` | - | `ServerReleaseInfo` | Latest release on `Crypto137/MHServerEmu`: tag, zip size and release page. Downloads nothing |
+
+### Jarvis (`jarvis.rs`)
+
+| Command | Parameters | Returns | Description |
+|---|---|---|---|
+| `jarvis_status` | `game_exe: String` | `DllStatus` | `none`, `other` (a `dinput8.dll` that isn't Jarvis) or `jarvis` with its target build and version |
+| `remove_jarvis` | `game_exe: String` | `()` | Move a Jarvis `dinput8.dll` to the Recycle Bin. Refuses `other`, and refuses where there is no bin |
+| `check_game_files` | - | `Vec<GameFile>` | `dinput8.dll` and `Plugins\*.dll` beside the exe Launch runs that the player hasn't allowed, or that changed since |
+| `trust_game_files` | `files: Vec<GameFile>` | `()` | Allow those files by the hashes the player was shown |
+| `list_patch_paks` | `game_exe: String` | `Vec<String>` | Paks in the client's `Data/Game` a profile can use (not stock, not `multiverse-` copies) |
+| `add_patch_pak` | `game_exe, file: String` | `String` | Copy a pak into the client's `Data/Game` under its own name after checking its signature |
+
+### Pak manifest (`pak_manifest.rs`)
+
+| Command | Parameters | Returns | Description |
+|---|---|---|---|
+| `check_pak_manifest` | `server_id: String` | `PakCheck` | Read the profile's manifest and compare its pak with the player's copy. Downloads nothing |
+| `download_manifest_pak` | `server_id, site: String, size: u64, crc32: u32` | `PakCheck` | Download the pak the player was shown, refused if the manifest changed since |
 
 ### Overlay (`overlay/mod.rs`)
 
@@ -871,6 +914,33 @@ launch_game
 ```
 
 If the game is restarted outside Multiverse, the overlay is not re-injected, and Inject now cannot find it; relaunch from Multiverse.
+
+### Jarvis Install
+
+```
+Settings → Game installs (once per client per session, when the page opens), or Get Started
+  check_jarvis_release(game_exe)
+    → GET api.github.com/repos/Crypto137/Jarvis/releases/latest
+    → refuse a draft, prerelease or non-X.Y.Z tag, or a release without exactly one Jarvis*.zip
+    → JarvisReleaseInfo { tag, latest, size, update_available }   (downloads nothing)
+  Install / Update button   (tooltip: "<size> from github.com/Crypto137/Jarvis", off while the game runs)
+    → confirmInstall: version, size, https://github.com/Crypto137/Jarvis, the game folder, and that the
+      game loads it at start with the game's access to the PC. Cancel stops here
+
+install_jarvis_release(game_exe, version, tag)
+  → re-fetch release by tag from Crypto137/Jarvis (never a URL from the frontend)
+  → download the zip into memory (HTTPS, GitHub hosts only, 32 MB cap, size must match GitHub's)
+  → check_sha256: GitHub's "sha256:<hex>" digest must match. No digest, no install
+  → install_bytes (blocking thread)
+      client = detected client build, or the linked version's when detection fails
+      dll_from_zip: every dinput8.dll entry read in memory (32 MB cap each), kept only if it has the
+        [Jarvis] marker and its target build string equals client. Folder names are ignored
+      refuse if the folder's dinput8.dll is Other (not Jarvis)
+      write dinput8.dll.part beside the exe → rename over dinput8.dll   (.part removed on failure)
+  → trust_installed: the new dinput8.dll's sha256 into trusted_game_files, so Launch doesn't ask
+```
+
+The zip is never written to disk. Only the chosen `dinput8.dll` is, and only through the `.part` file. Uninstall (Settings > Game installs only) asks first, then `remove_jarvis` sends a Jarvis `dinput8.dll` to the Recycle Bin (`recycle.rs`). It refuses an `Other` DLL, and refuses rather than deleting for good where there is no bin. Neither a server link (`pastedHost.ts`: name, host, HTTPS, version, manifest) nor a pak manifest can supply a DLL: a manifest names one `.sip` file, checked as a pak before it is saved. A DLL dropped in by hand is still detected, and Launch asks about it (`check_game_files`) until the player allows it.
 
 ### Account Import and Restore
 
