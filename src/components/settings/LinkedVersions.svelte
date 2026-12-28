@@ -3,7 +3,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, gameRunning, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
-  import { versionMatch } from '../../lib/versionCaps'
+  import { fullVersion, versionMatch } from '../../lib/versionCaps'
   import { newLinked, serverFolder, usedBy, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
   import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
@@ -195,9 +195,10 @@
 
       <span class="field-label">Version</span>
       {#if i.match === 'mismatch'}
-        <span class="lv-value warn">Client {i.client}, server {i.server}</span>
+        <span class="lv-value warn">Client {fullVersion(i.client ?? '')}, server {fullVersion(i.server ?? '')}</span>
       {:else if i.found || !i.known}
-        <span class="lv-value">{i.found ?? l.version}</span>
+        <!-- Detected, so the exact build is known. A version picked by hand stays short. -->
+        <span class="lv-value">{i.found ? fullVersion(i.found) : l.version}</span>
       {:else}
         <div class="lv-select">
           <Dropdown label="Version" value={l.version} options={VERSIONS.map(v => ({ value: v, label: v }))}
