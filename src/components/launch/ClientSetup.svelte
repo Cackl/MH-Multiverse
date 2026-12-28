@@ -22,7 +22,6 @@
   export let launchBlock = ''
 
   let error = ''
-  let notice = ''
 
   $: installId = server.linked_id || $appConfig.active_linked_id
   $: install = $appConfig.linked.find(l => l.id === installId) ?? null
@@ -87,7 +86,7 @@
 
   async function downloadPak(): Promise<boolean> {
     if (!check) return false
-    error = notice = ''
+    error = ''
     downloading = true
     try {
       check = await invoke<PakCheck>('download_manifest_pak', { serverId: server.id, site: check.site, size: check.size, crc32: check.crc32 })
@@ -101,15 +100,11 @@
   /** Run by Launch. When the manifest has a different pak, asks to download it first. Returns false to stop the launch.
    *  A manifest that can't be read doesn't stop it while there is a copy to launch with. */
   export async function beforeLaunch(): Promise<boolean> {
-    notice = ''
     if (!manifestOn || !hasJarvis) return true
     await checkManifest()
     if (!check) return false
-    if (check.error) {
-      if (check.have === null) return false
-      notice = `Couldn't check ${check.site} for a new ${check.file || 'patch pak'}. The game launched with the copy you have.`
-      return true
-    }
+    // The Manifest row already says Launch uses the copy you have.
+    if (check.error) return check.have !== null
     if (check.current) return true
     const sizes = check.have === null ? `It's ${formatSize(check.size)}.` : `Your copy is ${formatSize(check.have)}. The new one is ${formatSize(check.size)}.`
     const ok = await askConfirm({
@@ -228,7 +223,7 @@
         </span>
         {#if !server.is_local && !hasJarvis}
           <span class="row-desc warn">Needs Jarvis</span>
-        {:else if manifestOn && check && !check.current}
+        {:else if manifestOn && check && !check.current && !check.error}
           {@const st = manifestState(check)}
           <span class="row-desc" class:warn={st.warn}>{st.text}</span>
         {/if}
@@ -259,7 +254,10 @@
   {/if}
 
   {#if error}<div class="setup-error">{error}</div>{/if}
-  {#if notice}<div class="setup-error notice">{notice}</div>{/if}
+  <!-- A failed manifest check shows here, not in its row: amber while there is a copy to launch with. -->
+  {#if manifestOn && hasJarvis && check?.error}
+    <div class="setup-error" class:notice={check.have !== null}>{manifestState(check).text}</div>
+  {/if}
   {#if launchError}<div class="setup-error">{launchError}</div>{/if}
 </section>
 </div>
