@@ -284,26 +284,6 @@ fn sha256_of(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
-/// Hashes already taken this session, by path, with the size and modified time they were taken at.
-/// The stock DLLs come to about 150 MB, so Launch only rehashes a file when either changed. A swap that
-/// also copies the old modified time back would get past this within one session, but a program that
-/// can do that can as easily edit the trust record in multiverse.json.
-static HASHES: std::sync::Mutex<BTreeMap<PathBuf, (u64, std::time::SystemTime, String)>> = std::sync::Mutex::new(BTreeMap::new());
-
-fn cached_sha256(path: &Path) -> Option<String> {
-    let meta = std::fs::metadata(path).ok()?;
-    let (len, modified) = (meta.len(), meta.modified().ok()?);
-    let mut hashes = HASHES.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((l, m, h)) = hashes.get(path) {
-        if *l == len && *m == modified {
-            return Some(h.clone());
-        }
-    }
-    let sha256 = sha256_of(&std::fs::read(path).ok()?);
-    hashes.insert(path.to_path_buf(), (len, modified, sha256.clone()));
-    Some(sha256)
-}
-
 /// `*.dll` files directly in `dir`, sorted. A folder named *.dll is left out, since it can't be read
 /// or loaded.
 fn dlls_in(dir: &Path) -> Vec<(String, PathBuf)> {
@@ -321,7 +301,8 @@ fn dlls_in(dir: &Path) -> Vec<(String, PathBuf)> {
 
 /// The files in `dir` the game loads code from: dinput8.dll, the other DLLs beside the exe (a proxy
 /// like version.dll loads the same way), those beside the web helper exe, and the DLLs in Plugins, which Jarvis's plugin loader runs
-/// (every `*.dll` there, and its start-up code runs before a plugin can refuse itself).
+/// (every `*.dll` there, and its start-up code runs before a plugin can refuse itself). The game's own
+/// DLLs are left out, see `is_stock`.
 fn code_files(dir: &Path) -> Vec<GameFile> {
     let mut out = Vec::new();
     if let Ok(bytes) = std::fs::read(dir.join(DLL)) {
@@ -333,10 +314,11 @@ fn code_files(dir: &Path) -> Vec<GameFile> {
         out.push(GameFile { file: DLL.into(), sha256: sha256_of(&bytes), changed: false, note });
     }
     let read = |file: String, path: PathBuf| {
-        cached_sha256(&path).map(|sha256| GameFile { file, sha256, changed: false, note: String::new() })
+        let bytes = std::fs::read(path).ok()?;
+        Some(GameFile { file, sha256: sha256_of(&bytes), changed: false, note: String::new() })
     };
-    out.extend(dlls_in(dir).into_iter().filter(|(n, _)| !n.eq_ignore_ascii_case(DLL)).filter_map(|(n, p)| read(n, p)));
-    out.extend(dlls_in(&dir.join(WEB_HELPER)).into_iter().filter_map(|(n, p)| read(format!("{WEB_HELPER}/{n}"), p)));
+    out.extend(dlls_in(dir).into_iter().filter(|(n, _)| !n.eq_ignore_ascii_case(DLL) && !is_stock(n)).filter_map(|(n, p)| read(n, p)));
+    out.extend(dlls_in(&dir.join(WEB_HELPER)).into_iter().filter(|(n, _)| !is_stock(n)).filter_map(|(n, p)| read(format!("{WEB_HELPER}/{n}"), p)));
     out.extend(dlls_in(&dir.join(PLUGINS)).into_iter().filter_map(|(n, p)| read(format!("{PLUGINS}/{n}"), p)));
     out
 }
@@ -357,28 +339,10 @@ const STOCK_DLLS: &[&str] = &[
     "steam_api.dll", "steam_api64.dll", "tbbmalloc.dll", "widevinecdmadapter.dll",
 ];
 
-/// Records the stock DLLs beside the exe and the web helper the first time a folder is checked, without asking: a stock
-/// client ships about 30 the player can't judge. After that a new DLL is asked about even under a stock name, and so is
-/// any other DLL and a change to one already recorded. Returns whether the config changed.
-fn is_stock(file: &str) -> bool {
-    let name = file.strip_prefix(&format!("{WEB_HELPER}/")).unwrap_or(file);
-    !name.contains('/') && STOCK_DLLS.contains(&name.to_ascii_lowercase().as_str())
-}
-
-fn record_stock_dlls(config: &mut AppConfig, dir: &Path) -> bool {
-    let record = config.trusted_game_files.entry(trust_key(dir)).or_default();
-    // First check only. A Jarvis install records dinput8.dll before it, so look for stock names, not an empty record.
-    if record.keys().any(|f| is_stock(f)) {
-        return false;
-    }
-    let mut changed = false;
-    for f in code_files(dir) {
-        if is_stock(&f.file) && !record.contains_key(&f.file) {
-            record.insert(f.file, f.sha256);
-            changed = true;
-        }
-    }
-    changed
+/// Whether the game ships a DLL of this name beside the exe or the web helper. Those aren't checked: the exe
+/// isn't either, so anything able to swap one could swap the exe instead. In Plugins every name is checked.
+fn is_stock(name: &str) -> bool {
+    STOCK_DLLS.contains(&name.to_ascii_lowercase().as_str())
 }
 
 /// The code files in `dir` that `trusted` (file -> sha256) doesn't have with the same contents.
@@ -414,14 +378,8 @@ pub(crate) fn untrusted(config: &AppConfig) -> Vec<GameFile> {
 
 /// Run by the Launch button before `launch_game`, which refuses while any are listed.
 #[tauri::command(async)]
-pub fn check_game_files(app: tauri::AppHandle) -> Result<Vec<GameFile>, String> {
-    let mut config = load_config(&app);
-    if let Some(dir) = running_dir(&config) {
-        if record_stock_dlls(&mut config, &dir) {
-            save_config(&app, &config)?;
-        }
-    }
-    Ok(untrusted(&config))
+pub fn check_game_files(app: tauri::AppHandle) -> Vec<GameFile> {
+    untrusted(&load_config(&app))
 }
 
 /// Allows the files the player was shown, by the contents they were shown with. A file that changed

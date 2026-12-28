@@ -242,51 +242,15 @@ fn plugins_dlls_count_as_code_files() {
 }
 
 #[test]
-fn stock_dlls_beside_the_exe_are_recorded_silently_and_others_asked_about() {
+fn stock_dlls_beside_the_exe_and_web_helper_are_left_out() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("steam_api64.dll"), b"stock").unwrap();
-    fs::write(dir.path().join("version.dll"), b"proxy").unwrap();
-    fs::write(dir.path().join("dinput8.dll"), jarvis_dll("1.52.0.1700")).unwrap();
-    fs::create_dir_all(dir.path().join("Plugins")).unwrap();
-    fs::write(dir.path().join("Plugins").join("p.dll"), b"plugin").unwrap();
-    // A stock name in Plugins is still a plugin, so it's asked about.
-    fs::write(dir.path().join("Plugins").join("libcef.dll"), b"plugin").unwrap();
-    fs::create_dir_all(dir.path().join("GazillionWebHelper")).unwrap();
-    fs::write(dir.path().join("GazillionWebHelper").join("libcef.dll"), b"stock").unwrap();
-    fs::write(dir.path().join("GazillionWebHelper").join("version.dll"), b"proxy").unwrap();
-    fs::write(dir.path().join("readme.txt"), b"not code").unwrap();
-    let listed = |c: &AppConfig| -> Vec<(String, bool)> {
-        untrusted_in(dir.path(), c.trusted_game_files.get(&trust_key(dir.path()))).into_iter().map(|f| (f.file, f.changed)).collect()
-    };
-    let new = |f: &str| (f.to_string(), false);
-
-    let mut config = AppConfig::default();
-    assert!(record_stock_dlls(&mut config, dir.path()));
-    // Only the stock names are recorded. Jarvis, the unknown proxies and the plugins are asked about.
-    assert_eq!(
-        listed(&config),
-        [new("dinput8.dll"), new("version.dll"), new("GazillionWebHelper/version.dll"), new("Plugins/libcef.dll"), new("Plugins/p.dll")]
-    );
-    assert!(!record_stock_dlls(&mut config, dir.path()), "nothing new to record");
-
-    fs::write(dir.path().join("steam_api64.dll"), b"swapped").unwrap();
-    assert!(!record_stock_dlls(&mut config, dir.path()));
-    assert!(listed(&config).contains(&("steam_api64.dll".to_string(), true)));
-
-    // A stock name that turns up after the first check is asked about, not recorded.
-    fs::write(dir.path().join("dbghelp.dll"), b"dropped later").unwrap();
-    assert!(!record_stock_dlls(&mut config, dir.path()));
-    assert!(listed(&config).contains(&("dbghelp.dll".to_string(), false)));
-}
-
-#[test]
-fn stock_dlls_are_recorded_after_a_jarvis_install() {
-    // Install trusts dinput8.dll before the first Launch, which must still record the stock DLLs.
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("dinput8.dll"), b"jarvis").unwrap();
-    fs::write(dir.path().join("steam_api64.dll"), b"stock").unwrap();
-    let mut config = AppConfig::default();
-    config.trusted_game_files.entry(trust_key(dir.path())).or_default().insert("dinput8.dll".into(), sha256_of(b"jarvis"));
-    assert!(record_stock_dlls(&mut config, dir.path()));
-    assert!(untrusted_in(dir.path(), config.trusted_game_files.get(&trust_key(dir.path()))).is_empty());
+    for folder in ["", "GazillionWebHelper", "Plugins"] {
+        let folder = dir.path().join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("LibCEF.dll"), b"stock name").unwrap();
+        fs::write(folder.join("version.dll"), b"proxy").unwrap();
+    }
+    let files: Vec<String> = untrusted_in(dir.path(), None).into_iter().map(|f| f.file).collect();
+    // A stock name in Plugins is still a plugin, so it's listed.
+    assert_eq!(files, ["version.dll", "GazillionWebHelper/version.dll", "Plugins/LibCEF.dll", "Plugins/version.dll"]);
 }

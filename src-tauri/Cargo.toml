@@ -48,7 +48,3 @@ crc32fast = "1"
 
 [dev-dependencies]
 tempfile = "3"
-
-# Launch hashes the game's DLLs (about 150 MB). Unoptimised, sha2 makes that slow in tauri dev.
-[profile.dev.package.sha2]
-opt-level = 3
