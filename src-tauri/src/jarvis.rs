@@ -77,8 +77,8 @@ pub fn jarvis_status(game_exe: String) -> DllStatus {
 }
 
 /// `bytes` is a Jarvis release zip from a verified download. `version` is the linked version's, for a
-/// client whose own can't be detected.
-pub(crate) fn install_bytes(game_exe: &str, version: &str, bytes: Vec<u8>) -> Result<DllStatus, String> {
+/// client whose own can't be detected. Returns the status and the sha256 of the dll written.
+pub(crate) fn install_bytes(game_exe: &str, version: &str, bytes: Vec<u8>) -> Result<(DllStatus, String), String> {
     let client = crate::versions::client_version(game_exe).unwrap_or(version);
     install(game_exe, client, bytes)
 }
@@ -115,7 +115,7 @@ fn dll_from_zip(zip: &[u8], client: &str) -> Result<Vec<u8>, String> {
     Err(if any { format!("That zip has no Jarvis build for {client}.") } else { "That zip has no Jarvis build in it.".into() })
 }
 
-fn install(game_exe: &str, client: &str, mut bytes: Vec<u8>) -> Result<DllStatus, String> {
+fn install(game_exe: &str, client: &str, mut bytes: Vec<u8>) -> Result<(DllStatus, String), String> {
     if game_exe.is_empty() {
         return Err("Set the client first.".into());
     }
@@ -134,7 +134,7 @@ fn install(game_exe: &str, client: &str, mut bytes: Vec<u8>) -> Result<DllStatus
         let _ = std::fs::remove_file(&part);
         format!("Cannot copy Jarvis: {e}. Close the game if it's running.")
     })?;
-    Ok(status_of(&bytes))
+    Ok((status_of(&bytes), sha256_of(&bytes)))
 }
 
 fn remove(game_exe: &str) -> Result<(), String> {
@@ -358,12 +358,13 @@ pub fn trust_game_files(app: tauri::AppHandle, files: Vec<GameFile>) -> Result<(
     save_config(&app, &config)
 }
 
-/// Allows the dinput8.dll Install just wrote, since the player clicked Install for it.
-pub(crate) fn trust_installed(app: &tauri::AppHandle, game_exe: &str) -> Result<(), String> {
+/// Allows the dinput8.dll Install just wrote, since the player clicked Install for it. `sha256` is of
+/// the bytes Install wrote, not read back, so a file swapped in meanwhile isn't allowed.
+pub(crate) fn trust_installed(app: &tauri::AppHandle, game_exe: &str, sha256: String) -> Result<(), String> {
     let path = dll_path(game_exe);
-    let (Some(dir), Ok(bytes)) = (path.parent(), std::fs::read(&path)) else { return Ok(()) };
+    let Some(dir) = path.parent() else { return Ok(()) };
     let mut config = load_config(app);
-    config.trusted_game_files.entry(trust_key(dir)).or_default().insert(DLL.into(), sha256_of(&bytes));
+    config.trusted_game_files.entry(trust_key(dir)).or_default().insert(DLL.into(), sha256);
     save_config(app, &config)
 }
 

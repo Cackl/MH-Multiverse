@@ -518,13 +518,13 @@ pub async fn install_jarvis_release(app: AppHandle, game_exe: String, version: S
     let asset = jarvis_asset(&release)?;
     let zip = download(None, &client, asset, MAX_JARVIS_ZIP).await?;
     check_sha256(&zip, asset.digest.as_deref())?;
-    let status = tauri::async_runtime::spawn_blocking({
+    let (status, sha256) = tauri::async_runtime::spawn_blocking({
         let game_exe = game_exe.clone();
         move || crate::jarvis::install_bytes(&game_exe, &version, zip)
     })
     .await
     .map_err(|e| e.to_string())??;
-    crate::jarvis::trust_installed(&app, &game_exe)?;
+    crate::jarvis::trust_installed(&app, &game_exe, sha256)?;
     Ok(status)
 }
 
