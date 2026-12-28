@@ -1091,39 +1091,6 @@
   /* ── Info button ── */
   .info-btn { width: 12px; height: 12px; }
 
-  /* ── Import tab ── */
-  .import-note {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: var(--bg-3);
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    color: var(--text-2);
-  }
-  .import-note.note-warning {
-    background: var(--amber-dim);
-    color: var(--amber-bright);
-  }
-  .import-note.note-warning .note-icon {
-    border-color: color-mix(in srgb, var(--amber) 40%, transparent);
-    color: var(--amber-bright);
-  }
-  .note-icon {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 1px solid var(--border-lit);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-style: normal;
-    font-size: var(--fs-min);
-    color: var(--text-3);
-  }
-
   .hint-block {
     font-size: 12px;
     color: var(--text-3);

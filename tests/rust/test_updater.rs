@@ -582,13 +582,6 @@ fn pruning_keeps_the_newest_automatic_backups_and_every_manual_one() {
 }
 
 #[test]
-fn range_total_reads_the_size_after_the_slash() {
-    assert_eq!(range_total("bytes 0-0/35123456"), Some(35123456));
-    assert_eq!(range_total("bytes 0-0/*"), None);
-    assert_eq!(range_total("garbage"), None);
-}
-
-#[test]
 fn install_dir_must_be_absolute_and_empty_or_new() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(check_install_dir(tmp.path()).is_ok());

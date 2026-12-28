@@ -1,7 +1,6 @@
 <script lang="ts">
-  // Set up a local server for the active game install: MHServerEmu (on a click, the GitHub release or
-  // a nightly from nightly.link, or an exe the player has), the game data copied from the game, and a
-  // local profile.
+  // Set up a local server for the active game install: MHServerEmu (an exe the player has, or for 1.52
+  // the GitHub release on a click), the game data copied from the game, and a local profile.
   import { onDestroy } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
@@ -21,11 +20,14 @@
   const gameExe = $appConfig.game_exe
   let version = install?.version ?? ''
 
-  // MHServerEmu releases are built for 1.52 only (checked on 1.0.3). Other builds get nightlies.
-  // install_server checks the build again after the download.
+  // MHServerEmu releases are built for 1.52 only (checked on 1.0.3). Nightlies are left out: they have
+  // no Apache, so a first server from one would be missing the Store. install_server checks the build
+  // again after the download.
   const RELEASE_BUILD = '1.52'
-  let source: 'release' | 'nightly' | 'pick' = 'nightly'
+  let source: 'release' | 'pick' = 'pick'
   let dir = ''
+  // An example beside the game, shown as the Install to placeholder. The player picks the folder.
+  let dirExample = ''
   let pickedExe = ''
   let pickedJson = false
   let profileName = version ? `Local ${version}` : 'Local'
@@ -33,11 +35,6 @@
   let playerName = ''
   let password = ''
   let makeAdmin = true
-
-  type Nightly = { build_date: string, size: number | null }
-  let nightly: Nightly | null = null
-  let nightlyError = ''
-  let checking = false
 
   type Release = { tag: string, size: number, html_url: string }
   let release: Release | null = null
@@ -54,12 +51,8 @@
     if (!version && gameExe) version = await invoke<string | null>('detect_client_version', { gameExe }).catch(() => null) ?? ''
     if (!version) return
     if (profileName === 'Local') profileName = `Local ${version}`
-    dir = await invoke<string | null>('suggest_server_dir', { gameExe, version }).catch(() => null) ?? ''
-    if (version === RELEASE_BUILD) {
-      source = 'release'
-      checkRelease()
-    }
-    checkNightly()
+    dirExample = await invoke<string | null>('suggest_server_dir', { gameExe, version }).catch(() => null) ?? ''
+    if (version === RELEASE_BUILD) checkRelease()
   }
 
   // Only asks GitHub for the latest release and its size. Nothing downloads until Set up.
@@ -75,19 +68,6 @@
   }
   init()
 
-  // Only asks nightly.link whether a build exists and its size. Nothing downloads until Set up.
-  async function checkNightly() {
-    checking = true
-    nightlyError = ''
-    try {
-      nightly = await invoke<Nightly | null>('check_server_nightly', { version })
-      if (!nightly) nightlyError = 'No nightly build is available yet. Try again later.'
-    } catch (e) {
-      nightlyError = String(e)
-    }
-    checking = false
-  }
-
   const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`
 
   async function browseDir() {
@@ -102,10 +82,10 @@
     pickedJson = await invoke<boolean>('uses_json_persistence', { serverExe: exe }).catch(() => false)
   }
 
-  // A fresh nightly stores accounts in Account.db, so it needs one made for the player.
+  // A fresh MHServerEmu stores accounts in Account.db, so it needs one made for the player.
   $: needsAccount = !(source === 'pick' && pickedExe && pickedJson)
   $: canSubmit = !busy && !!version && !!gameExe && !!profileName.trim()
-    && (installedExe || (source === 'pick' ? !!pickedExe : !!dir.trim() && (source === 'release' ? !!release : !!nightly)))
+    && (installedExe || (source === 'pick' ? !!pickedExe : !!dir.trim() && !!release))
 
   let progress: UpdateProgress | null = null
   let unlisten: (() => void) | null = null
@@ -123,12 +103,11 @@
     try {
       if (!installedExe) {
         let exe = pickedExe
-        if (source !== 'pick') {
+        if (source === 'release' && release) {
           status = 'Downloading MHServerEmu...'
           unlisten = await listen<UpdateProgress>('update-progress', e => { progress = e.payload })
           try {
-            const releaseTag = source === 'release' ? release?.tag : null
-            exe = await invoke<string>('install_server', { version, dir: dir.trim(), releaseTag })
+            exe = await invoke<string>('install_server', { version, dir: dir.trim(), releaseTag: release.tag })
           } finally {
             unlisten?.()
             unlisten = null
@@ -206,6 +185,14 @@
         {:else}
           <fieldset class="group" disabled={busy}>
             <legend class="field-label">MHServerEmu</legend>
+            <label class="opt" class:selected={source === 'pick'}>
+              <input type="radio" bind:group={source} value="pick">
+              <span class="opt-text">
+                <span class="opt-name">Select existing MHServerEmu</span>
+                {#if pickedExe}<span class="opt-desc" use:tip={pickedExe}>{pickedExe}</span>{/if}
+              </span>
+              <button type="button" class="btn btn-sm btn-outline" on:click|preventDefault={() => { source = 'pick'; browseExe() }}>Browse</button>
+            </label>
             {#if version === RELEASE_BUILD}
               <label class="opt" class:selected={source === 'release'}>
                 <input type="radio" bind:group={source} value="release">
@@ -219,35 +206,20 @@
                 </span>
                 {#if releaseError && !checkingRelease}<button type="button" class="btn btn-sm btn-outline" on:click|preventDefault={checkRelease}>Check again</button>{/if}
               </label>
+            {:else}
+              <div class="hint">MHServerEmu releases are for 1.52. For {version}, build MHServerEmu yourself and select it.</div>
             {/if}
-            <label class="opt" class:selected={source === 'nightly'}>
-              <input type="radio" bind:group={source} value="nightly">
-              <span class="opt-text">
-                <span class="opt-name">Download the latest nightly for {version}</span>
-                <span class="opt-desc">
-                  {#if checking}Checking nightly.link
-                  {:else if nightly}The {nightly.build_date} build from nightly.link{nightly.size ? ` (${mb(nightly.size)})` : ''}
-                  {:else}{nightlyError}{/if}
-                </span>
-              </span>
-              {#if nightlyError && !checking}<button type="button" class="btn btn-sm btn-outline" on:click|preventDefault={checkNightly}>Check again</button>{/if}
-            </label>
-            <label class="opt" class:selected={source === 'pick'}>
-              <input type="radio" bind:group={source} value="pick">
-              <span class="opt-text">
-                <span class="opt-name">Select existing MHServerEmu</span>
-                {#if pickedExe}<span class="opt-desc" use:tip={pickedExe}>{pickedExe}</span>{/if}
-              </span>
-              <button type="button" class="btn btn-sm btn-outline" on:click|preventDefault={() => { source = 'pick'; browseExe() }}>Browse</button>
-            </label>
           </fieldset>
 
-          {#if source !== 'pick'}
+          {#if source === 'release'}
             <div class="form-group">
               <label class="field-label" for="ls-dir">Install to</label>
               <div class="with-btn">
-                <input id="ls-dir" type="text" bind:value={dir} disabled={busy} placeholder="An empty or new folder">
+                <input id="ls-dir" type="text" bind:value={dir} disabled={busy} placeholder={dirExample || 'An empty or new folder'}>
                 <button type="button" class="btn btn-sm btn-outline" on:click={browseDir} disabled={busy}>Browse</button>
+              </div>
+              <div class="hint">
+                Pick an empty or new folder. MHServerEmu and Apache24 go in their own folders inside it.
               </div>
             </div>
           {/if}
@@ -262,20 +234,24 @@
           <div class="grid">
             <div class="form-group">
               <label class="field-label" for="ls-email">Email</label>
-              <input id="ls-email" type="text" bind:value={email} disabled={busy}>
+              <input id="ls-email" type="text" bind:value={email} disabled={busy} placeholder="player1@local.host">
             </div>
             <div class="form-group">
               <label class="field-label" for="ls-player">Player name</label>
-              <input id="ls-player" type="text" bind:value={playerName} disabled={busy}>
+              <input id="ls-player" type="text" bind:value={playerName} disabled={busy} placeholder="Your in-game name">
             </div>
             <div class="form-group">
               <label class="field-label" for="ls-pass">Password</label>
-              <input id="ls-pass" type="password" bind:value={password} disabled={busy}>
+              <input id="ls-pass" type="password" bind:value={password} disabled={busy} placeholder="Required">
             </div>
             <label class="check-row">
               <input type="checkbox" bind:checked={makeAdmin} disabled={busy}>
               <span class="check-label">Make it an admin account</span>
             </label>
+          </div>
+          <div class="import-note">
+            <i class="note-icon">i</i>
+            <span>The email doesn't need to be real. Creating the account starts the server{$appConfig.apache_auto_start ? ' and Apache' : ''}, and the first time Windows may ask whether to allow {$appConfig.apache_auto_start ? 'them' : 'it'} through the firewall. Playing on this PC works either way, but allow it if others on your network will join.</span>
           </div>
         {/if}
 
@@ -291,7 +267,7 @@
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" on:click={cancel} disabled={busy && !progress}>Cancel</button>
       <button type="button" class="btn btn-accent" on:click={setUp} disabled={!canSubmit}>
-        {busy ? 'Setting up...' : !installedExe && source !== 'pick' ? 'Download and set up' : 'Set up'}
+        {busy ? 'Setting up...' : !installedExe && source === 'release' ? 'Download and set up' : 'Set up'}
       </button>
     </div>
   </div>
@@ -300,13 +276,15 @@
 <style>
   .modal { width: 540px; max-height: calc(100vh - 80px); }
   .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
     padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 14px;
     overflow-y: auto;
   }
-  .done, .status {
+  .done, .hint, .status {
     font-size: 12px;
     color: var(--text-2);
     overflow: hidden;

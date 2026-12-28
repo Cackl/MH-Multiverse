@@ -124,28 +124,22 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("Cannot create HTTP client: {e}"))
 }
 
-/// The newest nightly that exists, as (build date, download url, size in bytes when the site
-/// gives it). Err when the site can't be reached.
-async fn newest_build(client: &reqwest::Client, flavour: &str) -> Result<Option<(String, String, Option<u64>)>, String> {
+/// The newest nightly that exists, as (build date, download url). Err when the site can't be reached.
+async fn newest_build(client: &reqwest::Client, flavour: &str) -> Result<Option<(String, String)>, String> {
     for build_date in candidate_dates(Utc::now()) {
         let url = build_download_url(flavour, &build_date);
-        let resp = client
+        let status = client
             .get(&url)
             .header("Range", "bytes=0-0")
             .send()
             .await
-            .map_err(|e| format!("Couldn't reach nightly.link: {e}"))?;
-        if resp.status().is_success() {
-            let size = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(range_total);
-            return Ok(Some((build_date, url, size)));
+            .map_err(|e| format!("Couldn't reach nightly.link: {e}"))?
+            .status();
+        if status.is_success() {
+            return Ok(Some((build_date, url)));
         }
     }
     Ok(None)
-}
-
-/// The total from a Content-Range header such as "bytes 0-0/35123456".
-fn range_total(header: &str) -> Option<u64> {
-    header.rsplit_once('/')?.1.trim().parse().ok()
 }
 
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -588,7 +582,7 @@ async fn run_update_inner(
     }
 
     let flavour = server_flavour(app, server_exe)?;
-    let (build_date, url, _) = newest_build(&client()?, flavour)
+    let (build_date, url) = newest_build(&client()?, flavour)
         .await?
         .ok_or("No nightly build is available yet. Try again later.")?;
     if is_up_to_date(installed_build_date(server_exe).as_deref(), &build_date) {
@@ -712,7 +706,7 @@ pub async fn check_update_available(app: AppHandle, server_exe: Option<String>) 
         }
     };
     Ok(match newest_build(&client()?, flavour).await? {
-        Some((build_date, download_url, _)) => UpdateInfo {
+        Some((build_date, download_url)) => UpdateInfo {
             up_to_date: is_up_to_date(installed_build_date.as_deref(), &build_date),
             installed_build_date,
             build_date,
@@ -1036,19 +1030,6 @@ pub fn get_backups_dir(server_exe: String) -> Result<String, String> {
 
 // ── New local server ─────────────────────────────────────────────────────────
 
-/// The newest nightly for a game build, for the Set up a local server dialog.
-#[derive(Debug, Serialize)]
-pub struct NightlyInfo {
-    pub build_date: String,
-    pub size: Option<u64>,
-}
-
-#[tauri::command]
-pub async fn check_server_nightly(version: String) -> Result<Option<NightlyInfo>, String> {
-    let flavour = nightly_flavour(Some(&version), false)?;
-    Ok(newest_build(&client()?, flavour).await?.map(|(build_date, _, size)| NightlyInfo { build_date, size }))
-}
-
 /// A folder to put a new server in: beside the game's own folder, named for the build.
 #[tauri::command]
 pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
@@ -1074,14 +1055,12 @@ fn check_install_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs MHServerEmu into `dir` and returns the path of its MHServerEmu.exe: release `release_tag`
-/// from Crypto137's GitHub (checked against GitHub's sha256), or with no tag the newest nightly for
-/// `version` from nightly.link. Refuses a server for another game build. Shares the update lock,
-/// since both use the progress events and Cancel.
+/// Installs MHServerEmu release `release_tag` from Crypto137's GitHub (checked against GitHub's
+/// sha256) into `dir` and returns the path of its MHServerEmu.exe. Refuses a server for another game
+/// build than `version`. Shares the update lock, since both use the progress events and Cancel.
 #[tauri::command]
-pub async fn install_server(app: AppHandle, version: String, dir: String, release_tag: Option<String>) -> Result<String, String> {
+pub async fn install_server(app: AppHandle, version: String, dir: String, release_tag: String) -> Result<String, String> {
     let _lock = UpdateLock::acquire().ok_or("A server update is running. Try again when it ends.")?;
-    let flavour = nightly_flavour(Some(&version), false)?;
     let dir = PathBuf::from(dir.trim());
     check_install_dir(&dir)?;
     let created = !dir.exists();
@@ -1091,18 +1070,8 @@ pub async fn install_server(app: AppHandle, version: String, dir: String, releas
 
     let result = async {
         emit_progress(&app, "downloading", 0.0, None);
-        match &release_tag {
-            Some(tag) => {
-                let zip = crate::app_update::download_server_release(tag).await?;
-                tokio::fs::write(&zip_path, zip).await.map_err(|e| format!("Cannot save the download: {e}"))?;
-            }
-            None => {
-                let (_, url, _) = newest_build(&client()?, flavour)
-                    .await?
-                    .ok_or("No nightly build is available yet. Try again later.")?;
-                download_with_progress(&app, &url, &zip_path).await?;
-            }
-        }
+        let zip = crate::app_update::download_server_release(&release_tag).await?;
+        tokio::fs::write(&zip_path, zip).await.map_err(|e| format!("Cannot save the download: {e}"))?;
         check_cancelled()?;
         emit_progress(&app, "extracting", 0.0, None);
         let (a, z, st, d, v) = (app.clone(), zip_path.clone(), staging.clone(), dir.clone(), version.clone());
@@ -1114,9 +1083,10 @@ pub async fn install_server(app: AppHandle, version: String, dir: String, releas
                 std::fs::rename(entry.path(), d.join(entry.file_name()))
                     .map_err(|e| format!("Cannot move {}: {e}", entry.file_name().to_string_lossy()))?;
             }
-            let exe = d.join("MHServerEmu.exe");
+            // The release has the server in MHServerEmu\ with Apache24\ beside it, the layout Start Apache expects.
+            let exe = d.join("MHServerEmu").join("MHServerEmu.exe");
             if !exe.is_file() {
-                return Err("The download has no MHServerEmu.exe in it.".into());
+                return Err("The download has no MHServerEmu\\MHServerEmu.exe in it.".into());
             }
             match crate::versions::server_version(&exe.to_string_lossy()) {
                 Some(found) if found == v => Ok(exe),
