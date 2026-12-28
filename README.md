@@ -59,14 +59,14 @@ The app is currently Windows-only and communicates with the server via stdin/std
 - Windows 10 or 11
 - [Microsoft Edge WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11 and most up-to-date Windows 10 installs. The `.msi`/installer will fetch it if missing)
 
+If you just want to run MH Multiverse, grab the `.exe` or `.msi` from the [Releases page](https://github.com/cackl/mh-multiverse/releases) and skip the rest of this section.
+The "About" page in-app - found under "Settings" - checks for updates, so as long as you have release 1.4.0 or newer you can also update that way.
+
 **Building from source**
 - Everything above
 - [Node.js](https://nodejs.org/) (LTS)
 - [Rust](https://rustup.rs/) (stable, 1.77.2+)
 - [Tauri CLI](https://v2.tauri.app/start/prerequisites/) prerequisites for your platform (on Windows: Microsoft C++ Build Tools)
-
-If you just want to run MH Multiverse, grab the `.exe` or `.msi` from the [Releases page](https://github.com/cackl/mh-multiverse/releases) and skip the rest of this section.
-The "About" page in-app - found under "Settings" - checks for updates, so as long as you have release 1.4.0 or newer you can also update that way.
 
 ### Setup
 ```cmd
