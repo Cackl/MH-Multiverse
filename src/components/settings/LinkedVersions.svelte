@@ -1,13 +1,13 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import { openUrl } from '@tauri-apps/plugin-opener'
-  import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, type LinkedInstall } from '../../lib/store'
+  import { appConfig, upsertLinked, deleteLinked, activateLinked, askConfirm, switchBlocked, gameRunning, type LinkedInstall } from '../../lib/store'
   import { pickExe } from '../../lib/browseExe'
   import { versionMatch } from '../../lib/versionCaps'
   import { newLinked, serverFolder, usedBy, withExes } from '../../lib/linkedVersions'
   import { tip } from '../../lib/tooltip'
   import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
-  import { releases, releaseErrors, checking, checkRelease, installRelease, markUninstalled } from '../../lib/jarvisRelease'
+  import { releases, releaseErrors, checking, checkRelease, confirmInstall, installRelease, markUninstalled } from '../../lib/jarvisRelease'
   import IntegrationCard, { openCard } from './integrations/IntegrationCard.svelte'
   import Dropdown from '../Dropdown.svelte'
 
@@ -77,6 +77,7 @@
 
   let installing = ''
   async function installJarvis(l: LinkedInstall, r: JarvisRelease) {
+    if (!await confirmInstall(l.game_exe, r, jarvis[l.game_exe]?.kind === 'jarvis')) return
     error = ''
     installing = l.game_exe
     try {
@@ -223,11 +224,11 @@
         {#if locked || installing === l.game_exe}
           <span class="lv-value">{installing === l.game_exe ? 'Installing' : ''}</span>
           {:else if r && act === 'install'}
-            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
+            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(l, r)}>Install {r.latest}</button>
           {:else if r && act === 'update'}
-            <button class="btn btn-sm btn-outline" on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
+            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => installJarvis(l, r)}>Update to {r.latest}</button>
           {:else if act === 'uninstall'}
-            <button class="btn btn-sm btn-outline" on:click={() => removeJarvis(l)}>Uninstall</button>
+            <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={() => removeJarvis(l)}>Uninstall</button>
           {:else if js.kind === 'none' && $releaseErrors[l.game_exe]}
             <button class="btn btn-sm btn-outline" on:click={() => checkRelease(l.game_exe, true)}>Check again</button>
           {:else}

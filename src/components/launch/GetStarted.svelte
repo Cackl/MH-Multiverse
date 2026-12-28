@@ -5,7 +5,7 @@
   import { tip } from '../../lib/tooltip'
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { JARVIS_RELEASES, jarvisAction, jarvisLabel, releaseNote, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
-  import { releases, releaseErrors, checkRelease, installRelease } from '../../lib/jarvisRelease'
+  import { releases, releaseErrors, checkRelease, confirmInstall, installRelease } from '../../lib/jarvisRelease'
   import LocalServerSetup from './LocalServerSetup.svelte'
 
   export let onAddServer: (tab: 'remote' | 'local') => void
@@ -39,6 +39,7 @@
   async function installJarvis(r: JarvisRelease) {
     const gameExe = $appConfig.game_exe
     const version = $appConfig.linked.find(l => l.id === $appConfig.active_linked_id)?.version ?? ''
+    if (!await confirmInstall(gameExe, r, jarvis?.kind === 'jarvis')) return
     jarvisError = ''
     installing = true
     try {

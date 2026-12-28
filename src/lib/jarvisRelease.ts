@@ -1,6 +1,7 @@
 import { writable, get, type Writable } from 'svelte/store'
 import { invoke } from '@tauri-apps/api/core'
-import type { JarvisRelease, JarvisStatus } from './jarvis'
+import { jarvisInstallPrompt, type JarvisRelease, type JarvisStatus } from './jarvis'
+import { askConfirm } from './store'
 
 // The latest Jarvis release by client exe path, shared by Game installs and the Launch card.
 // One GitHub check per client per app session (unauthenticated GitHub calls are limited).
@@ -25,7 +26,12 @@ export async function checkRelease(gameExe: string, again = false) {
   set(checking, gameExe, false)
 }
 
-/** Installs release `r` for this client. `version` is the install's, for a client whose own can't be detected. */
+/** Asks before a Jarvis download, naming the file, the site and the folder. `replacing` when the folder has a Jarvis already. */
+export function confirmInstall(gameExe: string, r: JarvisRelease, replacing: boolean): Promise<boolean> {
+  return askConfirm({ ...jarvisInstallPrompt(r, gameExe, replacing), okLabel: replacing ? 'Update' : 'Install', cancelLabel: 'Cancel', okClass: 'btn-accent' })
+}
+
+/** Installs release `r` for this client, after `confirmInstall`. `version` is the install's, for a client whose own can't be detected. */
 export async function installRelease(gameExe: string, version: string, r: JarvisRelease): Promise<JarvisStatus> {
   const s = await invoke<JarvisStatus>('install_jarvis_release', { gameExe, version, tag: r.tag })
   set(releases, gameExe, { ...r, installed: r.latest, update_available: false })

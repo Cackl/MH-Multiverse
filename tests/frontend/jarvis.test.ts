@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ADD_PAK, gameFilesPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -75,5 +75,18 @@ describe('gameFilesPrompt', () => {
     expect(two.message).toMatch(/^New:\n- `Plugins\\x\.dll`\n\nChanged:\n- `dinput8\.dll` \(not Jarvis\)\n\nMultiverse didn't add or update these files/)
     expect(gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: true, note: '' }]).title).toBe('Changed File Found')
     expect(two.message + two.note).not.toMatch(/[;\u2014]/)
+  })
+})
+
+describe('jarvisInstallPrompt', () => {
+  const r: JarvisRelease = { tag: '1.0.0', latest: '1.0.0', installed: null, update_available: false, size: 1_300_000, html_url: '' }
+  it('names the file, the site, the folder and what it can do', () => {
+    const p = jarvisInstallPrompt(r, 'D:\\MHO\\UnrealEngine3\\Binaries\\Win64\\MarvelHeroesOmega.exe', false)
+    expect(p.title).toBe('Install Jarvis 1.0.0?')
+    expect(p.message).toContain('`https://github.com/Crypto137/Jarvis`')
+    expect(p.message).toContain('Puts `dinput8.dll` in `D:\\MHO\\UnrealEngine3\\Binaries\\Win64`')
+    expect(p.note).toContain('can do anything the game can')
+    expect(p.message).not.toMatch(/[;\u2014]/)
+    expect(jarvisInstallPrompt(r, 'C:/g/x.exe', true).title).toBe('Update Jarvis to 1.0.0?')
   })
 })
