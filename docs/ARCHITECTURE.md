@@ -13,7 +13,6 @@
 | Server updates | `reqwest` (HTTP streaming), `zip` (extraction) |
 | App self-update | `reqwest`, `sha2`, `minisign-verify` (release signatures), `semver` |
 | Jarvis and MHServerEmu releases | `reqwest`, `sha2` (GitHub's sha256 digest), `zip` (read in memory for Jarvis) |
-| Recycle Bin deletes | `windows` (`IFileOperation`) |
 | Timestamps | `chrono` |
 | SQLite | `rusqlite` (`Account.db` - read queries player-login lookups; read/write for account import and restore) |
 | Log parsing | `regex` (player login/logout extraction) |
@@ -136,7 +135,6 @@ mh-multiverse/
 │   │   ├── jarvis.rs             Jarvis detection, install and Uninstall, patch paks, the game folder
 │   │   │                         trust check and the local server login checks run before Launch
 │   │   ├── pak_manifest.rs       Pak manifest links: read a server's manifest, download its patch pak
-│   │   ├── recycle.rs            Moves a file or folder to the Recycle Bin, or refuses
 │   │   ├── versions.rs           Game version (1.48 / 1.52 / 1.53) of a client exe, server dll or save
 │   │   ├── launcher.rs           launch_game (spawn with args), LaunchedGame (last launched game), game_is_running (sysinfo poll)
 │   │   ├── ini.rs                Config.ini / ConfigOverride.ini read/write with diff-only saving
@@ -322,8 +320,6 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 
 **`pak_manifest.rs`** - Pak manifest links in Crypto137's format (`ManifestVersion`, `CdnHost`, `PakFiles` with `FileName`, `Size`, `Crc32`). HTTPS only, redirects stay on the same site, the manifest is capped at 64 KB and a pak at 256 MB, and `FileName` must be a bare `.sip` name. `check_pak_manifest` compares the first pak with the player's copy by size and CRC32 and downloads nothing. `download_manifest_pak` runs only from the Download button: it reads the manifest again, refuses if the site, size or CRC32 changed since the player was shown them, checks the download against that size and CRC32 and the pak signature, and writes `multiverse-<profile>-<file>-<id>.sip` through a `.part` file (profiles with the same link share it). A manifest only ever supplies a pak, never a DLL. Links show only in dev builds (`MANIFEST_LINKS`) until servers publish manifests.
 
-**`recycle.rs`** - `recycle` moves a file or folder to the Recycle Bin through `IFileOperation` with `FOFX_RECYCLEONDELETE`. A progress sink cancels any delete that would skip the bin (a network drive, the bin turned off), so it errors and deletes nothing. Used by Uninstall Jarvis and Delete backup. Under `cargo test` it deletes directly, so tests don't fill the real bin.
-
 **`accounts.rs`** - Parses `!account download` JSON exports and writes them into `Account.db` in one of two modes. Both modes, and the JSON-save restore, first compare the game build in the export's Player save header (u32 size, varint archive version, varint build) with the server's detected version, and refuse a save from another game version. Add creates a new account: uniqueness-checked against existing Email/PlayerName, with optional overrides for both plus the password (falling back to the export's own PasswordHash/Salt if no new password is given). Replace overwrites only the game-data of an existing account identified by `target_id` — Email, PlayerName, Password, UserLevel, and Flags on the Account row are never touched, so the caller (`ServerModal`'s Restore tab) is responsible for verifying the file actually belongs to the target before invoking it. Both modes route through `insert_player_data`, which assigns every entity (Player, Avatar, TeamUp, Item, ControlledEntity) a fresh DbGuid and rewrites ContainerDbGuid references through an in-memory remap table — this remapping is entirely self-contained per file, so it has no dependency on the file's original account ID matching anything. `scan_download_backups` lists candidate files from `<game_exe_dir>/Download/` by filename pattern (`0x{IdHex}_{PlayerName}_{yyyy-MM-dd_HH.mm.ss}.json`) without parsing them, so the frontend can offer a quick-select list before committing to a full parse. All writes run inside a transaction and are guarded by `server_process_is_running` to avoid DB lock contention with a live MHServerEmu process.
 
 ### Window Close Hook
@@ -478,7 +474,7 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `list_backups` | `server_exe: String` | `Vec<BackupManifest>` | List backups (newest first) |
 | `restore_backup` | `server_exe: String, backup_id: String, roll_back: Option<bool>, only: Option<Vec<String>>` | `Vec<String>` | Back up what the restore replaces, then copy the backup's targets back (just `only` of them when given), and with `roll_back` the server files its update replaced. Returns where copies switched the other way were moved aside |
 | `put_back_edits` | `server_exe: String, backup_id: String` | `()` | Back up the update's copies of the edited files a pre-update backup's update replaced, then copy the user's back |
-| `delete_backup` | `server_exe: String, backup_id: String` | `()` | Move backup directory to the Recycle Bin |
+| `delete_backup` | `server_exe: String, backup_id: String` | `()` | Delete backup directory permanently |
 | `get_backups_dir` | `server_exe: String` | `String` | Return Backups directory path |
 | `suggest_server_dir` | `game_exe, version: String` | `Option<String>` | An empty folder name beside the game's folder for a new server, `MHServerEmu <version>` |
 | `install_server` | `version, dir, release_tag: String` | `String` | Install an MHServerEmu release into an empty or new folder, refuse one for another game version. Returns its MHServerEmu.exe. Shares the update lock and progress events |
@@ -499,7 +495,7 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | Command | Parameters | Returns | Description |
 |---|---|---|---|
 | `jarvis_status` | `game_exe: String` | `DllStatus` | `none`, `other` (a `dinput8.dll` that isn't Jarvis) or `jarvis` with its target build and version |
-| `remove_jarvis` | `game_exe: String` | `()` | Move a Jarvis `dinput8.dll` to the Recycle Bin. Refuses `other`, and refuses where there is no bin |
+| `remove_jarvis` | `game_exe: String` | `()` | Delete a Jarvis `dinput8.dll` permanently. Refuses `other` |
 | `check_game_files` | - | `Vec<GameFile>` | Record the stock DLLs on a folder's first check, then list the DLLs beside the exe Launch runs, in its `GazillionWebHelper` and in its `Plugins` that the player hasn't allowed, or that changed since |
 | `trust_game_files` | `files: Vec<GameFile>` | `()` | Allow those files by the hashes the player was shown |
 | `list_patch_paks` | `game_exe: String` | `Vec<String>` | Paks in the client's `Data/Game` a profile can use (not stock, not `multiverse-` copies) |
@@ -942,7 +938,7 @@ install_jarvis_release(game_exe, version, tag)
   → trust_installed: the new dinput8.dll's sha256 into trusted_game_files, so Launch doesn't ask
 ```
 
-The zip is never written to disk. Only the chosen `dinput8.dll` is, and only through the `.part` file. Uninstall (Settings > Game installs only) asks first, then `remove_jarvis` sends a Jarvis `dinput8.dll` to the Recycle Bin (`recycle.rs`). It refuses an `Other` DLL, and refuses rather than deleting for good where there is no bin. Neither a server link (`pastedHost.ts`: name, host, HTTPS, version, manifest) nor a pak manifest can supply a DLL: a manifest names one `.sip` file, checked as a pak before it is saved. A DLL dropped in by hand is still detected, and Launch asks about it (`check_game_files`) until the player allows it.
+The zip is never written to disk. Only the chosen `dinput8.dll` is, and only through the `.part` file. Uninstall (Settings > Game installs only) asks first, then `remove_jarvis` deletes a Jarvis `dinput8.dll` permanently. It refuses an `Other` DLL. Neither a server link (`pastedHost.ts`: name, host, HTTPS, version, manifest) nor a pak manifest can supply a DLL: a manifest names one `.sip` file, checked as a pak before it is saved. A DLL dropped in by hand is still detected, and Launch asks about it (`check_game_files`) until the player allows it.
 
 ### Account Import and Restore
 

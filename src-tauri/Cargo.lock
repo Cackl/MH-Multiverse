@@ -2811,7 +2811,6 @@ dependencies = [
  "tokio",
  "webview2-com",
  "windows",
- "windows-core 0.61.2",
  "zip",
 ]
 

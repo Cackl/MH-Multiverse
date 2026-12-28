@@ -92,7 +92,7 @@
   async function removeJarvis(l: LinkedInstall) {
     if (!await askConfirm({
       title: 'Uninstall Jarvis?',
-      message: 'Moves dinput8.dll from the game folder to the Recycle Bin. Servers that require Jarvis will turn this game away.',
+      message: 'Permanently deletes dinput8.dll from the game folder. Servers that require Jarvis will turn this game away.',
       okLabel: 'Uninstall', cancelLabel: 'Keep it',
     })) return
     error = ''

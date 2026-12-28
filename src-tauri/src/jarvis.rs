@@ -144,7 +144,7 @@ fn remove(game_exe: &str) -> Result<(), String> {
     match status(game_exe) {
         DllStatus::None => Ok(()),
         DllStatus::Other => Err("The dinput8.dll in the client folder isn't Jarvis, so Multiverse leaves it alone.".into()),
-        DllStatus::Jarvis { .. } => crate::recycle::recycle(&dll_path(game_exe))
+        DllStatus::Jarvis { .. } => std::fs::remove_file(dll_path(game_exe))
             .map_err(|e| format!("Cannot remove Jarvis: {e}. Close the game if it's running.")),
     }
 }
