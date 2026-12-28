@@ -281,9 +281,9 @@
         {/if}
         <button class="btn btn-secondary" use:tip={dashboardUrl} on:click={() => openUrl(dashboardUrl)}>Dashboard</button>
         {#if switchTo}
-          <span class="switch-note" class:warn={$serverRunning} use:tip={switchTo.name}>
-            {$serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
-          </span>
+          {@const switchText = $serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
+          <!-- The whole note as its tooltip, since a narrow window cuts it short. -->
+          <span class="switch-note" class:warn={$serverRunning} use:tip={switchText}>{switchText}</span>
         {/if}
         {#if $overlayStatus?.auto_inject}
           <button
@@ -337,7 +337,9 @@
     z-index: 1;
     flex: 1;
     display: grid;
-    grid-template-columns: var(--sidebar-wide) 1fr;
+    /* minmax(0, ...) lets the column shrink below its content, so a long launch bar note or a wide
+       Get Started row ellipsizes instead of pushing Launch Game past the window. */
+    grid-template-columns: var(--sidebar-wide) minmax(0, 1fr);
     grid-template-rows: 1fr auto;
     overflow: hidden;
   }
@@ -489,6 +491,8 @@
 
   .overlay-note {
     margin-left: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -522,6 +526,7 @@
   .overlay-note.warn .overlay-dot { background: var(--amber); }
   .btn-launch {
     margin-left: auto;
+    flex-shrink: 0;
     padding: 10px 32px;
     font-family: var(--font-head);
     font-size: 14px;

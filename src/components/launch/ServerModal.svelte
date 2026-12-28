@@ -1034,19 +1034,6 @@
     font-size: 12px;
     color: var(--text-2);
   }
-  .spinner {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
-    border: 2px solid var(--border-lit);
-    border-top-color: var(--text-1);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .spinner { animation-duration: 3s; }
-  }
   .link-btn {
     margin-left: 6px;
     padding: 0;

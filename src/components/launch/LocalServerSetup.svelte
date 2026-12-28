@@ -289,16 +289,18 @@
           </div>
         {/if}
 
-        {#if status}
-          <div class="status" role="status">
-            {status}{#if progress && progress.stage === 'downloading' && progress.pct > 0} {progress.pct.toFixed(0)}%{/if}
-          </div>
-        {/if}
         {#if error}<div class="error" role="alert">{error}</div>{/if}
       {/if}
     </div>
 
     <div class="modal-footer">
+      <!-- In the footer, which never scrolls, so the status stays in view in a small window. -->
+      <div class="footer-status" role="status">
+        {#if busy}
+          {@const line = `${status}${progress && progress.stage === 'downloading' && progress.pct > 0 ? ` ${progress.pct.toFixed(0)}%` : ''}`}
+          <span class="spinner" aria-hidden="true"></span><span class="status" use:tip={line}>{line}</span>
+        {/if}
+      </div>
       <button type="button" class="btn btn-outline" on:click={cancel} disabled={busy && !progress}>Cancel</button>
       <button type="button" class="btn btn-accent" on:click={setUp} disabled={!canSubmit}>
         {busy ? 'Setting up...' : !installedExe && source === 'release' ? 'Download and set up' : 'Set up'}
@@ -318,6 +320,9 @@
     gap: 14px;
     overflow-y: auto;
   }
+  /* A short window scrolls the body instead of squeezing its rows. Without this, rows with
+     overflow: hidden (the hints) shrink to nothing. */
+  .modal-body > * { flex-shrink: 0; }
   .done, .hint, .status {
     font-size: 12px;
     color: var(--text-2);
@@ -380,4 +385,12 @@
     align-items: end;
   }
   .check-row { padding-bottom: 8px; }
+  .footer-status {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .footer-status .status { white-space: nowrap; }
 </style>
