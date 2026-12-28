@@ -1,3 +1,5 @@
+import { writable, get } from 'svelte/store'
+
 /** What `jarvis_status` finds beside a client exe. */
 export type JarvisStatus =
   | { kind: 'none' }
@@ -73,6 +75,19 @@ export interface PakCheck {
   crc32: number
   current: boolean
   error: string | null
+}
+
+/** Pak downloads still running, by link and game exe. Kept here because the Launch page's Profile card is
+ *  rebuilt on every server switch, and a second download would write the same file. */
+export const pakDownloads = writable<Record<string, Promise<PakCheck>>>({})
+
+/** Starts a pak download, or joins the one already running for `key`. */
+export function downloadOnce(key: string, start: () => Promise<PakCheck>): Promise<PakCheck> {
+  const running = get(pakDownloads)[key]
+  if (running) return running
+  const run = start().finally(() => pakDownloads.update(({ [key]: _, ...rest }) => rest))
+  pakDownloads.update(d => ({ ...d, [key]: run }))
+  return run
 }
 
 /** The patch pak row for a profile with a manifest link. `download` when the Download button shows. */
