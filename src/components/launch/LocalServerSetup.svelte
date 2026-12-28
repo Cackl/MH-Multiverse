@@ -28,8 +28,6 @@
   // Only asked for a fresh release install. A picked MHServerEmu keeps the storage it has.
   let storage: 'accounts' | 'json' = 'accounts'
   let dir = ''
-  // An example beside the game, shown as the Install to placeholder. The player picks the folder.
-  let dirExample = ''
   let pickedExe = ''
   let pickedJson = false
   let profileName = version ? `Local ${version}` : 'Local'
@@ -55,7 +53,6 @@
     if (!version && gameExe) version = await invoke<string | null>('detect_client_version', { gameExe }).catch(() => null) ?? ''
     if (!version) return
     if (profileName === 'Local') profileName = `Local ${version}`
-    dirExample = await invoke<string | null>('suggest_server_dir', { gameExe, version }).catch(() => null) ?? ''
     if (version === RELEASE_BUILD) checkRelease()
   }
 
@@ -233,7 +230,7 @@
             <div class="form-group">
               <label class="field-label" for="ls-dir">Install to</label>
               <div class="with-btn">
-                <input id="ls-dir" type="text" bind:value={dir} disabled={busy || !!downloadedExe} placeholder={dirExample || 'An empty or new folder'}>
+                <input id="ls-dir" type="text" bind:value={dir} disabled={busy || !!downloadedExe} placeholder="An empty or new folder">
                 <button type="button" class="btn btn-sm btn-outline" on:click={browseDir} disabled={busy || !!downloadedExe}>Browse</button>
               </div>
               <div class="hint">

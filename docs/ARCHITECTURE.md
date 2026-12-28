@@ -476,7 +476,6 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `put_back_edits` | `server_exe: String, backup_id: String` | `()` | Back up the update's copies of the edited files a pre-update backup's update replaced, then copy the user's back |
 | `delete_backup` | `server_exe: String, backup_id: String` | `()` | Delete backup directory permanently |
 | `get_backups_dir` | `server_exe: String` | `String` | Return Backups directory path |
-| `suggest_server_dir` | `game_exe, version: String` | `Option<String>` | An empty folder name beside the game's folder for a new server, `MHServerEmu <version>` |
 | `install_server` | `version, dir, release_tag: String` | `String` | Install an MHServerEmu release into an empty or new folder, refuse one for another game version. Returns its MHServerEmu.exe. Shares the update lock and progress events |
 
 ### App Update (`app_update.rs`)

@@ -1116,17 +1116,6 @@ pub fn get_backups_dir(server_exe: String) -> Result<String, String> {
 
 // ── New local server ─────────────────────────────────────────────────────────
 
-/// A folder to put a new server in: beside the game's own folder, named for the build.
-#[tauri::command]
-pub fn suggest_server_dir(game_exe: String, version: String) -> Option<String> {
-    let root = crate::game_data::client_game_dir(&game_exe)?.parent()?.parent()?.to_path_buf();
-    let parent = root.parent()?;
-    (1..10)
-        .map(|n| parent.join(if n == 1 { format!("MHServerEmu {version}") } else { format!("MHServerEmu {version} ({n})") }))
-        .find(|d| check_install_dir(d).is_ok())
-        .map(|d| d.to_string_lossy().into_owned())
-}
-
 /// A new server only goes into a folder that is empty or not there yet, so nothing is overwritten.
 fn check_install_dir(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() {

@@ -227,7 +227,6 @@ pub fn run() {
             updater::check_update_available,
             updater::run_update,
             updater::cancel_update,
-            updater::suggest_server_dir,
             updater::install_server,
             app_update::check_server_release,
             updater::create_backup,
