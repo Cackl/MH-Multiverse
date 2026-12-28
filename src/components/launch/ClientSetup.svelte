@@ -6,15 +6,18 @@
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, JARVIS_RELEASES, jarvisAction, jarvisLabel, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
+  import { ADD_PAK, JARVIS_RELEASES, MANIFEST_LINKS, formatSize, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
   import { releases, releaseErrors, checkRelease, installRelease } from '../../lib/jarvisRelease'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
   /** The last Launch error, shown here where it has room to wrap. */
   export let launchError = ''
+  /** Why Launch is off, set here for the Launch button. */
+  export let launchBlock = ''
 
   let error = ''
+  let notice = ''
 
   $: installId = server.linked_id || $appConfig.active_linked_id
   $: install = $appConfig.linked.find(l => l.id === installId) ?? null
@@ -45,6 +48,74 @@
   $: r = $releases[gameExe] ?? null
   $: act = jarvis ? jarvisAction(jarvis, r, client) : null
   $: pak = server.patch_paks?.[0] ?? ''
+
+  // ── Manifest link: the server's patch pak comes from its owner's pak manifest ──
+  let manifestDraft = server.manifest_url ?? ''
+  let check: PakCheck | null = null
+  let checking = false
+  let downloading = false
+  $: manifestOn = !server.is_local && !!server.manifest_url
+  $: hasJarvis = jarvis?.kind === 'jarvis'
+
+  let checkSeq = 0
+  async function checkManifest(..._deps: unknown[]) {
+    if (!manifestOn) { check = null; return }
+    const seq = ++checkSeq
+    checking = true
+    try {
+      const c = await invoke<PakCheck>('check_pak_manifest', { serverId: server.id })
+      if (seq === checkSeq) check = c
+    } catch (e) {
+      if (seq === checkSeq) { check = null; error = String(e) }
+    }
+    if (seq === checkSeq) checking = false
+  }
+  // Again when the link or the game install changes. Reads the manifest only, downloads nothing.
+  $: if (hasJarvis) checkManifest(server.manifest_url, gameExe)
+  $: launchBlock = manifestOn && hasJarvis && check && check.have === null ? `Download ${check.file || 'the patch pak'} first` : ''
+
+  async function saveLink() {
+    const url = manifestDraft.trim()
+    if (url === (server.manifest_url ?? '')) return
+    check = null
+    await save({ manifest_url: url })
+  }
+
+  async function downloadPak(): Promise<boolean> {
+    if (!check) return false
+    error = notice = ''
+    downloading = true
+    try {
+      check = await invoke<PakCheck>('download_manifest_pak', { serverId: server.id, site: check.site, size: check.size, crc32: check.crc32 })
+    } catch (e) {
+      error = String(e)
+    }
+    downloading = false
+    return !!check?.current
+  }
+
+  /** Run by Launch. When the manifest has a different pak, asks to download it first. Returns false to stop the launch.
+   *  A manifest that can't be read doesn't stop it while there is a copy to launch with. */
+  export async function beforeLaunch(): Promise<boolean> {
+    notice = ''
+    if (!manifestOn || !hasJarvis) return true
+    await checkManifest()
+    if (!check) return false
+    if (check.error) {
+      if (check.have === null) return false
+      notice = `Couldn't check ${check.site} for a new ${check.file || 'patch pak'}. The game launched with the copy you have.`
+      return true
+    }
+    if (check.current) return true
+    const sizes = check.have === null ? `It's ${formatSize(check.size)}.` : `Your copy is ${formatSize(check.have)}. The new one is ${formatSize(check.size)}.`
+    const ok = await askConfirm({
+      title: `Download ${check.file}?`,
+      message: `${check.site} has a new ${check.file} for ${server.name}. ${sizes}`,
+      okLabel: 'Download and launch',
+      cancelLabel: 'Cancel',
+    })
+    return ok && await downloadPak()
+  }
 
   async function save(changes: Partial<Server>) {
     error = ''
@@ -129,17 +200,54 @@
     </div>
   {/if}
 
-  {#if jarvis?.kind === 'jarvis' || (!server.is_local && pak)}
+  {#if !server.is_local && ((MANIFEST_LINKS && hasJarvis) || server.manifest_url)}
     <div class="row">
       <div class="row-text">
-        <span class="row-name">Patch pak</span>
+        <span class="name-line">
+          <span class="row-name">Manifest link</span>
+          <button class="info-btn" aria-label="About Manifest link" use:tip={'A link from the server that lists its patch pak. Multiverse uses it to check your pak is current, and asks before any download.'}>?</button>
+        </span>
+      </div>
+      <div class="row-control wide">
+        <input type="text" aria-label="Manifest link" placeholder="https://.../pak-manifest.json" spellcheck="false"
+          bind:value={manifestDraft} on:change={saveLink} />
+      </div>
+    </div>
+  {/if}
+
+  {#if hasJarvis || (!server.is_local && (pak || manifestOn))}
+    <div class="row">
+      <div class="row-text">
+        <span class="name-line">
+          <span class="row-name">Patch pak</span>
+          <button class="info-btn" aria-label="About Patch pak" use:tip={server.is_local
+            ? 'Extra game data from the local server\'s patch.sip, loaded by Jarvis. Copied to the client at each launch.'
+            : manifestOn
+            ? 'Extra game data from the server, loaded by Jarvis. This one comes from the manifest link.'
+            : 'Extra game data from the server, loaded by Jarvis. Servers that check paks turn away a client without the right one.'}>?</button>
+        </span>
         {#if server.is_local}
           <span class="row-desc">From the local server</span>
-        {:else if jarvis?.kind !== 'jarvis'}
+        {:else if !hasJarvis}
           <span class="row-desc warn">Needs Jarvis</span>
+        {:else if manifestOn && check}
+          {@const st = manifestState(check)}
+          <span class="row-desc" class:warn={st.warn}>{st.text}</span>
+        {:else if manifestOn}
+          <span class="row-desc">{checking ? 'Checking the manifest' : ''}</span>
         {/if}
       </div>
-      {#if !server.is_local}
+      {#if manifestOn}
+        {#if !hasJarvis}
+          <!-- Nothing loads the pak without Jarvis. -->
+        {:else if downloading}
+          <span class="row-value">Downloading</span>
+        {:else if check && manifestState(check).download}
+          <button class="btn btn-sm btn-outline" disabled={$gameRunning} on:click={downloadPak}>Download {formatSize(check.size)} from {check.site}</button>
+        {:else if check?.error}
+          <button class="btn btn-sm btn-outline" disabled={checking} on:click={checkManifest}>Check again</button>
+        {/if}
+      {:else if !server.is_local}
         <div class="row-control">
           <Dropdown label="Patch pak" value={pak} options={pakOptions(paks, pak)} onChange={pickPak} --dd-width="100%" />
         </div>
@@ -148,6 +256,7 @@
   {/if}
 
   {#if error}<div class="setup-error">{error}</div>{/if}
+  {#if notice}<div class="setup-error notice">{notice}</div>{/if}
   {#if launchError}<div class="setup-error">{launchError}</div>{/if}
 </section>
 
@@ -190,7 +299,11 @@
     user-select: text;
   }
   .row-value { color: var(--text-1); }
+  .name-line { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+  .name-line .info-btn { display: inline-flex; }
   .row-control { width: 220px; flex-shrink: 0; }
+  .row-control.wide { width: 320px; flex-shrink: 1; min-width: 0; }
+  .row-control input { width: 100%; }
   .warn { color: var(--amber); }
   .setup-error {
     margin: 0 14px 12px;
@@ -201,5 +314,10 @@
     background: var(--red-dim);
     border-radius: var(--radius-sm);
     user-select: text;
+  }
+  .setup-error.notice {
+    color: var(--amber);
+    border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+    background: color-mix(in srgb, var(--amber) 10%, transparent);
   }
 </style>

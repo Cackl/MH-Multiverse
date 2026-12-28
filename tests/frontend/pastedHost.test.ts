@@ -46,3 +46,15 @@ describe('parsePastedHost', () => {
     expect(parsePastedHost('')).toBeNull()
   })
 })
+
+describe('parsePastedHost manifest links', () => {
+  const link = (m: string) => parsePastedHost(`mhmultiverse://add-server?host=mh.example.com&manifest=${encodeURIComponent(m)}`)
+  it('reads an HTTPS pak manifest link', () => {
+    expect(link('https://example.com/pak-cdn/pak-manifest.json')?.manifest).toBe('https://example.com/pak-cdn/pak-manifest.json')
+  })
+  it('drops links that are not HTTPS', () => {
+    for (const m of ['http://example.com/m.json', 'file:///C:/m.json', 'javascript:alert(1)', 'https://exa mple.com/m.json']) {
+      expect(link(m)).toEqual({ host: 'mh.example.com', https: false })
+    }
+  })
+})

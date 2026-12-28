@@ -29,6 +29,8 @@
 
   // ── Pasting into Host: a URL or server link fills Host, Use HTTPS and an empty Name ──
   let pasteError = ''
+  // A server link can carry a pak manifest link. It's edited in the client setup card.
+  let manifestUrl = server?.manifest_url ?? ''
   let versionNote = ''
   function applyPastedHost(text: string): boolean {
     const p = parsePastedHost(text)
@@ -36,6 +38,7 @@
     host = p.host
     if (p.https !== undefined) useHttps = p.https
     if (p.name && !name.trim()) name = p.name
+    if (p.manifest) manifestUrl = p.manifest
     pasteError = versionNote = ''
     if (p.version) {
       const match = $appConfig.linked.find(l => l.version === p.version)
@@ -115,6 +118,7 @@
         linked_id: linkedId,
         start_server: isLocal && startServer,
         patch_paks: server?.patch_paks ?? [],
+        manifest_url: manifestUrl,
       }
       await upsertServer(entry, password)
       if (acctWarning) { acctMsg = ''; return }

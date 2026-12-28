@@ -288,6 +288,8 @@ pub fn import_profiles(
             linked_id: String::new(),
             start_server: false,
             patch_paks: Vec::new(),
+            manifest_url: String::new(),
+            manifest_pak: String::new(),
         });
         added += 1;
     }

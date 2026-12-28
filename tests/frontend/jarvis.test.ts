@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ADD_PAK, jarvisAction, jarvisLabel, pakOptions, releaseNote, withFirstPak, type JarvisRelease } from '../../src/lib/jarvis'
+import { ADD_PAK, jarvisAction, jarvisLabel, manifestState, pakOptions, releaseNote, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -45,5 +45,18 @@ describe('pakOptions', () => {
     expect(values(['a.sip'], '')).toEqual(['', 'a.sip', ADD_PAK])
     expect(values(['a.sip'], 'a.sip')).toEqual(['', 'a.sip', ADD_PAK])
     expect(pakOptions(['a.sip'], 'gone.sip')[2]).toEqual({ value: 'gone.sip', label: 'gone.sip (not found)' })
+  })
+})
+
+describe('manifestState', () => {
+  const c: PakCheck = { have: null, site: 'example.com', file: 'patch.sip', size: 1_200_000, crc32: 7, current: false, error: null }
+  it('offers Download for a missing or changed pak only', () => {
+    expect(manifestState(c)).toEqual({ text: "patch.sip isn't downloaded", warn: true, download: true })
+    expect(manifestState({ ...c, have: 5 }).text).toBe('example.com has a new patch.sip')
+    expect(manifestState({ ...c, have: 5, current: true })).toEqual({ text: 'patch.sip from example.com is up to date', warn: false, download: false })
+  })
+  it('says Launch keeps the old copy when the manifest is unreachable', () => {
+    expect(manifestState({ ...c, error: "Can't reach example.com." }).download).toBe(false)
+    expect(manifestState({ ...c, have: 5, error: "Can't reach example.com." }).text).toBe("Can't reach example.com. Launch uses the copy you have.")
   })
 })

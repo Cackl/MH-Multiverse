@@ -402,6 +402,8 @@ export interface Server {
   start_server?: boolean
   /** Patch pak file names for Jarvis's -patchpak. Only the first is used. Local profiles use their server's patch.sip. */
   patch_paks?: string[]
+  /** A pak manifest link from the server owner. When set, the patch pak comes from it. */
+  manifest_url?: string
 }
 
 export interface AppConfig {

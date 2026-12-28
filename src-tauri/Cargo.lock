@@ -2786,6 +2786,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "keyring",
  "log",
  "lz4_flex",

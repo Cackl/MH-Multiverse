@@ -41,8 +41,35 @@ export function jarvisAction(s: JarvisStatus, r: JarvisRelease | null, client: s
 
 /** Where a download comes from and how big it is, for the Jarvis row. */
 export function releaseNote(r: JarvisRelease): string {
-  const size = r.size >= 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.ceil(r.size / 1e3)} KB`
-  return `${r.latest} is on github.com/Crypto137/Jarvis (${size})`
+  return `${r.latest} is on github.com/Crypto137/Jarvis (${formatSize(r.size)})`
+}
+
+export function formatSize(bytes: number): string {
+  return bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} KB`
+}
+
+/** Pak manifest links show only in dev builds until servers publish manifests. A profile that
+ *  already has a link shows it in any build. */
+export const MANIFEST_LINKS = import.meta.env.DEV
+
+/** What `check_pak_manifest` returns for a profile with a manifest link. */
+export interface PakCheck {
+  /** Size of this server's copy in the client, null when there is none. */
+  have: number | null
+  site: string
+  file: string
+  size: number
+  crc32: number
+  current: boolean
+  error: string | null
+}
+
+/** The patch pak row for a profile with a manifest link. `download` when the Download button shows. */
+export function manifestState(c: PakCheck): { text: string, warn: boolean, download: boolean } {
+  if (c.error) return { text: c.have === null ? c.error : `${c.error.replace(/\.?$/, '.')} Launch uses the copy you have.`, warn: true, download: false }
+  if (c.current) return { text: `${c.file} from ${c.site} is up to date`, warn: false, download: false }
+  if (c.have === null) return { text: `${c.file} isn't downloaded`, warn: true, download: true }
+  return { text: `${c.site} has a new ${c.file}`, warn: true, download: true }
 }
 
 /** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */

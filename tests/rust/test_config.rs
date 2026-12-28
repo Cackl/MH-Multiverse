@@ -214,6 +214,8 @@ fn removing_a_version_unpairs_its_profiles() {
         id: id.into(), name: id.into(), host: String::new(), email: String::new(), is_local: true, use_https: false,
         password_enc: String::new(), password_nonce: String::new(), linked_id: linked_id.into(), start_server: false,
         patch_paks: Vec::new(),
+        manifest_url: String::new(),
+        manifest_pak: String::new(),
     };
     config.servers = vec![profile("p1", "a"), profile("p2", "b")];
     delete_linked_in(&mut config, "b").unwrap();

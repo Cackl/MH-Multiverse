@@ -120,6 +120,9 @@
     editingServer = null
   }
 
+  let setup: ClientSetup | undefined
+  let launchBlock = ''
+
   async function launch() {
     if (!activeServer) return
     const profile = activeServer
@@ -129,6 +132,8 @@
     overlayInject.set(null)
     // A switch remounts this panel, so from here on read stores with get(), not $.
     try {
+      // May ask to download a new patch pak, so before anything else changes.
+      if (setup && !await setup.beforeLaunch()) return
       if (target) {
         await activateLinked(target.id)
         // Unsaved edits were kept.
@@ -280,7 +285,7 @@
           </div>
         </div>
 
-        {#key activeServer.id}<ClientSetup server={activeServer} launchError={$launchError} />{/key}
+        {#key activeServer.id}<ClientSetup bind:this={setup} bind:launchBlock server={activeServer} launchError={$launchError} />{/key}
       </div>
 
       <!-- Launch bar -->
@@ -308,8 +313,8 @@
         {/if}
         <button
           class="btn btn-launch"
-          use:tip={!launchExe ? 'Set the game executable in Settings' : ''}
-          disabled={!launchExe || !activeServer || $launching || $gameRunning || (!!switchTo && $serverRunning)}
+          use:tip={!launchExe ? 'Set the game executable in Settings' : launchBlock}
+          disabled={!launchExe || !activeServer || !!launchBlock || $launching || $gameRunning || (!!switchTo && $serverRunning)}
           on:click={launch}
         >
           {$gameRunning ? 'Game Running' : $startingServer ? 'Starting Server...' : $launching ? 'Launching...' : 'Launch Game'}

@@ -17,6 +17,7 @@ mod app_update;
 mod overlay;
 mod profile_import;
 mod recycle;
+mod pak_manifest;
 #[cfg(test)]
 mod test_helpers;
 #[cfg(test)]
@@ -195,6 +196,8 @@ pub fn run() {
             jarvis::jarvis_status,
             jarvis::remove_jarvis,
             jarvis::list_patch_paks,
+            pak_manifest::check_pak_manifest,
+            pak_manifest::download_manifest_pak,
             jarvis::add_patch_pak,
             config::set_console_presets,
             config::set_advanced_data,

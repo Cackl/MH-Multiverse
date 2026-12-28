@@ -183,7 +183,7 @@ fn patch_paks_in(dir: &Path) -> Vec<String> {
 }
 
 /// A pak name the player may add or pick: loadable, and not a stock pak or one of our copies.
-fn user_pak_name(name: &str) -> Result<(), String> {
+pub(crate) fn user_pak_name(name: &str) -> Result<(), String> {
     check_pak_name(name)?;
     if crate::game_data::FILES.iter().any(|f| f.eq_ignore_ascii_case(name)) {
         return Err(format!("{name} is one of the game's own paks."));
@@ -297,8 +297,19 @@ pub(crate) fn prepare(config: &AppConfig, server: &Server) -> Result<Option<Stri
     let client_game = crate::game_data::client_game_dir(&config.game_exe);
 
     if !server.is_local {
-        // Only the first is used until Jarvis can load more than one. Without Jarvis nothing loads it.
-        let Some(name) = server.patch_paks.first().filter(|n| installed && !n.is_empty()) else { return Ok(None) };
+        // Without Jarvis nothing loads a patch pak.
+        if !installed {
+            return Ok(None);
+        }
+        if !server.manifest_url.is_empty() {
+            let name = crate::pak_manifest::saved_pak(config, server);
+            return match check_client_pak(&config.game_exe, &name) {
+                Ok(()) => Ok(Some(name)),
+                Err(_) => Err("Download this server's patch pak before launching.".into()),
+            };
+        }
+        // Only the first is used until Jarvis can load more than one.
+        let Some(name) = server.patch_paks.first().filter(|n| !n.is_empty()) else { return Ok(None) };
         check_client_pak(&config.game_exe, name)?;
         return Ok(Some(name.clone()));
     }
