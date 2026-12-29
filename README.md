@@ -41,7 +41,7 @@ The app is currently Windows-only and communicates with the server via stdin/std
 ### Settings and Integrations
 - Eight themes, and adjustable text size/zoom
 - [Jarvis](https://github.com/Crypto137/Jarvis) Support: install, update or uninstall Crypto137's client mod for each game version, and pick a patch pak for each server
-- MarvelHeroes Overlay: link and trust your copy, optionally inject on launch, toggle its flags, and view the loot-filter log from within Multiverse
+- MarvelHeroes Overlay (1.52 only): link and trust your copy, optionally inject on launch, toggle its flags, and view the loot-filter log from within Multiverse
 - Import existing profiles from Bifrost and the Overlay
 
 ---
@@ -106,11 +106,11 @@ Neither method removes your settings (like server lists). To fully clean up, als
 ---
 
 ## Good to Know
-- MH Multiverse stores passwords with OS-keychain-backed encryption. With Auto login on, the game client writes your password to its Launch.log, but MH Multiverse masks it at startup and when the game closes.
-- 1.48 and 1.53 clients always launch standalone, and MH Multiverse only injects the Overlay to 1.52 clients
-- Custom server builds don't get nightly updates
-- Server owners can share a Server Link for players to paste into Host / IP in Add Server: `mhmultiverse://add-server?name=...&host=...&https=1&version=...&manifest=...`
+- MH Multiverse stores passwords with OS-keychain-backed encryption. With Auto login on, the game itself writes your password to its Launch.log, but MH Multiverse masks it at startup and when the game closes
+- 1.48 and 1.53 clients always launch standalone
+- Custom server builds don't get nightly updates, so your own code isn't overwritten
 - Nightly updates always install their own copy of each file. Your on/off choices are kept, and edits the update replaced can be put back from the Update/Backups pages
+- Server owners can share a Server Link for players to paste into Host / IP in Add Server: `mhmultiverse://add-server?name=...&host=...&https=1&version=...&manifest=...`
 
 ---
 
@@ -126,7 +126,7 @@ Neither method removes your settings (like server lists). To fully clean up, als
 
 ## Planned Updates
 
-The first release of Jarvis is out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date. More flexible per-server Jarvis functionality will be looked into as well.
+The initial releases of Jarvis are out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date. More flexible per-server Jarvis functionality will be looked into as well.
 
 Some items I'm looking at next:
 - Console command suggestions that match the MHServerEmu version you're running
