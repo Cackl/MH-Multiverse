@@ -120,12 +120,13 @@ Neither method removes your settings (like server lists). To fully clean up, als
 - Downloads only start from a button that names the file and where it comes from. Nothing downloads in the background
 - Downloads are checked against a signature or checksum before they're installed
 - If a DLL that isn't part of the game is new or has changed, Launch asks before starting the game
+- Some servers may ask you to add their own plugins or UI files. Multiverse asks about new DLLs but can't tell whether they're safe, so only add files from people you trust
 
 ---
 
 ## Planned Updates
 
-The first release of Jarvis is out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date.
+The first release of Jarvis is out now, and I'll be keeping an eye on how it evolves and how servers (primarily Tahiti) adopt it to do my best to keep Multiverse up-to-date. More flexible per-server Jarvis functionality will be looked into as well.
 
 Some items I'm looking at next:
 - Console command suggestions that match the MHServerEmu version you're running
@@ -146,3 +147,7 @@ Additionally, this project was inspired by the great work done in the following 
 - Crypto137: [OpenCalligraphy](https://github.com/Crypto137/OpenCalligraphy)
 - mtzimas92: [MHServerEmu-CatalogManager](https://github.com/mtzimas92/MHServerEmu-CatalogManager)
 - Pyrox37: [MHServerEmuUI](https://github.com/Pyrox37/MHServerEmuUI)
+
+MH Multiverse also works with
+- Crypto137: [Jarvis](https://github.com/Crypto137/Jarvis)
+- wmascent: [MarvelHeroes Overlay](https://github.com/wmascent/MarvelHeroesOmega.Overlay.releases)
