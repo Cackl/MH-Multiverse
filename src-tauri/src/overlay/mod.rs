@@ -26,8 +26,9 @@ const UNHASHABLE: &str = "!not-a-regular-file";
 /// The overlay's own injector, run to load the hook.
 const INJECTOR: &str = "MhInject.exe";
 
-/// Code and static assets the hook loads, plus the injector and the .NET files it runs from.
-/// Everything else in the overlay folder (its launcher, updater, flags, panel layouts) is never hashed.
+/// Code and static assets the hook loads, plus the injector and the .NET files it runs from. Every
+/// other top-level DLL is hashed too (`scan_set`). Everything else in the overlay folder (its launcher,
+/// updater, flags, panel layouts) is never hashed.
 const CODE_FILES: &[&str] = &[
     DLL_NAME,
     "MhClientHook.terminals.bin",
@@ -107,6 +108,15 @@ fn scan_set(dir: &Path) -> Result<BTreeMap<String, String>, String> {
         let p = dir.join(rel);
         if is_plain_file(&p) {
             out.insert(rel.to_string(), hash_file(&p)?);
+        }
+    }
+    // Windows can load any DLL beside MhInject.exe into it, listed or not.
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.to_ascii_lowercase().ends_with(".dll") && !out.contains_key(&name) {
+            let p = e.path();
+            let hash = if is_plain_file(&p) { hash_file(&p)? } else { UNHASHABLE.to_string() };
+            out.insert(name, hash);
         }
     }
     for d in CODE_DIRS {

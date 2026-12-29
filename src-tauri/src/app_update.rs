@@ -1,6 +1,7 @@
-//! Self-update for MH Multiverse itself (the server updater lives in `updater.rs`).
+//! Self-update for MH Multiverse itself (the server updater lives in `updater.rs`), plus the
+//! GitHub release checks for the Overlay and Jarvis.
 //!
-//! Every install must pass all of the following before the running exe is touched:
+//! Every app install must pass all of the following before the running exe is touched:
 //! a minisign signature from `PUBKEY`, a trusted comment naming the expected file, and a version check
 //! (the msi file name / exe version resource must equal the release tag). The
 //! version check stops an old genuine release being replayed under a newer tag.
@@ -37,6 +38,9 @@ struct GhAsset {
     name: String,
     size: u64,
     browser_download_url: String,
+    /// "sha256:<hex>", which GitHub lists for assets uploaded since mid 2025.
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -178,6 +182,8 @@ async fn download(
     client: &reqwest::Client,
     asset: &GhAsset,
     max: u64,
+    // Stops at the next chunk when Cancel is pressed. Only for MHServerEmu installs, which share the update's cancel flag.
+    cancellable: bool,
 ) -> Result<Vec<u8>, String> {
     let url = reqwest::Url::parse(&asset.browser_download_url).map_err(|e| format!("Bad asset URL: {e}"))?;
     if !host_allowed(&url) {
@@ -193,6 +199,9 @@ async fn download(
 
     let mut data = Vec::with_capacity(asset.size as usize);
     while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download interrupted: {e}"))? {
+        if cancellable {
+            crate::updater::check_cancelled()?;
+        }
         data.extend_from_slice(&chunk);
         if data.len() as u64 > asset.size {
             return Err("Download is larger than GitHub advertised".into());
@@ -334,10 +343,10 @@ async fn install_inner(app: &AppHandle, target: &Version, exe: &Path, dest: &Pat
     let sig_asset = find(&format!("{asset_name}.sig"))
         .ok_or_else(|| format!("Release v{target} is not signed ({asset_name}.sig is missing)"))?;
 
-    let sig = String::from_utf8(download(None, &client, &sig_asset, MAX_SIG_BYTES).await?)
+    let sig = String::from_utf8(download(None, &client, &sig_asset, MAX_SIG_BYTES, false).await?)
         .map_err(|_| "Signature is not text")?;
     emit_progress(app, "downloading", 0.0);
-    let data = download(Some(app), &client, &asset, MAX_DOWNLOAD_BYTES).await?;
+    let data = download(Some(app), &client, &asset, MAX_DOWNLOAD_BYTES, false).await?;
 
     emit_progress(app, "verifying", 0.0);
     verify_signature(&data, &sig, PUBKEY, &asset_name)?;
@@ -424,6 +433,162 @@ pub async fn check_overlay_update(app: AppHandle) -> Result<OverlayUpdateInfo, S
     overlay_update_info(&installed, &release)
 }
 
+// ── Jarvis ────────────────────────────────────────────────────────────────────
+
+const JARVIS_REPO: &str = "Crypto137/Jarvis";
+/// The 1.0.0 zip is about 1.3 MB.
+const MAX_JARVIS_ZIP: u64 = 32 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct JarvisReleaseInfo {
+    /// The release tag, passed back to `install_jarvis_release` so it installs the release the button named.
+    pub tag: String,
+    pub latest: String,
+    /// The installed Jarvis's version without its commit. None when there is none or it can't be read.
+    pub installed: Option<String>,
+    pub update_available: bool,
+    pub size: u64,
+    pub html_url: String,
+}
+
+/// The release zip: the one asset named Jarvis*.zip.
+fn jarvis_asset(release: &GhRelease) -> Result<&GhAsset, String> {
+    let mut zips = release.assets.iter().filter(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.starts_with("jarvis") && name.ends_with(".zip")
+    });
+    match (zips.next(), zips.next()) {
+        (Some(asset), None) => Ok(asset),
+        _ => Err(format!("The Jarvis {} release doesn't have exactly one Jarvis zip.", release.tag_name)),
+    }
+}
+
+/// Checks `data` against GitHub's "sha256:<hex>". Required: a file GitHub lists no hash for isn't installed.
+fn check_sha256(data: &[u8], digest: Option<&str>) -> Result<(), String> {
+    use sha2::Digest;
+    let want = digest
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .ok_or("GitHub lists no sha256 for this download, so it can't be checked. Nothing was installed.")?;
+    if !format!("{:x}", sha2::Sha256::digest(data)).eq_ignore_ascii_case(want) {
+        return Err("The download doesn't match GitHub's sha256. Nothing was installed.".into());
+    }
+    Ok(())
+}
+
+/// `installed` is "1.0.0-96ff754" as read from the dll. Only the version is compared, since a release
+/// names no commit.
+fn jarvis_release_info(release: &GhRelease, installed: Option<&str>) -> Result<JarvisReleaseInfo, String> {
+    let latest = parse_tag(&release.tag_name).filter(|_| !release.draft && !release.prerelease);
+    let latest = latest.ok_or_else(|| format!("Unexpected Jarvis release tag '{}'", release.tag_name))?;
+    let asset = jarvis_asset(release)?;
+    let installed = installed.and_then(|v| v.split('-').next()).and_then(|v| Version::parse(v).ok());
+    Ok(JarvisReleaseInfo {
+        tag: release.tag_name.clone(),
+        update_available: installed.as_ref().is_some_and(|v| &latest > v),
+        installed: installed.map(|v| v.to_string()),
+        latest: latest.to_string(),
+        size: asset.size,
+        // built here rather than taken from the response, so the UI only ever opens github.com
+        html_url: format!("https://github.com/{JARVIS_REPO}/releases/tag/{}", release.tag_name),
+    })
+}
+
+fn installed_jarvis(game_exe: &str) -> Option<String> {
+    match crate::jarvis::status(game_exe) {
+        crate::jarvis::DllStatus::Jarvis { version, .. } => version,
+        _ => None,
+    }
+}
+
+/// The latest Jarvis release on Crypto137's GitHub, and whether it's newer than the one in this
+/// client. Installs nothing. Settings > Game installs checks once per client per app session (unauthenticated GitHub calls are limited).
+#[tauri::command]
+pub async fn check_jarvis_release(game_exe: String) -> Result<JarvisReleaseInfo, String> {
+    let release: GhRelease =
+        get_json(&client()?, &format!("https://api.github.com/repos/{JARVIS_REPO}/releases/latest")).await?;
+    jarvis_release_info(&release, installed_jarvis(&game_exe).as_deref())
+}
+
+/// Installs the Jarvis release `tag` (from `check_jarvis_release`, so it's the one the player was shown)
+/// for this client: the zip from Crypto137's GitHub, checked against GitHub's sha256. `version` is the
+/// linked version's, for a client whose own can't be detected. Only from a click.
+#[tauri::command]
+pub async fn install_jarvis_release(app: AppHandle, game_exe: String, version: String, tag: String) -> Result<crate::jarvis::DllStatus, String> {
+    // parse_tag only passes "1.2.3" or "v1.2.3", so the tag is safe in the URL.
+    parse_tag(&tag).ok_or_else(|| format!("Unexpected Jarvis release tag '{tag}'"))?;
+    let client = client()?;
+    let release: GhRelease =
+        get_json(&client, &format!("https://api.github.com/repos/{JARVIS_REPO}/releases/tags/{tag}")).await?;
+    jarvis_release_info(&release, None)?;
+    let asset = jarvis_asset(&release)?;
+    let zip = download(None, &client, asset, MAX_JARVIS_ZIP, false).await?;
+    check_sha256(&zip, asset.digest.as_deref())?;
+    let (status, sha256) = tauri::async_runtime::spawn_blocking({
+        let game_exe = game_exe.clone();
+        move || crate::jarvis::install_bytes(&game_exe, &version, zip)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    crate::jarvis::trust_installed(&app, &game_exe, sha256)?;
+    Ok(status)
+}
+
+// ── MHServerEmu releases ─────────────────────────────────────────────────────
+
+const SERVER_REPO: &str = "Crypto137/MHServerEmu";
+/// The 1.0.3 zip is about 26 MB.
+const MAX_SERVER_ZIP: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ServerReleaseInfo {
+    /// Passed back to `updater::install_server`, so it installs the release the dialog named.
+    pub tag: String,
+    pub size: u64,
+    pub html_url: String,
+}
+
+fn server_asset(release: &GhRelease) -> Result<&GhAsset, String> {
+    let mut zips = release.assets.iter().filter(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.starts_with("mhserveremu") && name.ends_with(".zip")
+    });
+    match (zips.next(), zips.next()) {
+        (Some(asset), None) => Ok(asset),
+        _ => Err(format!("The MHServerEmu {} release doesn't have exactly one zip.", release.tag_name)),
+    }
+}
+
+fn server_release_info(release: &GhRelease) -> Result<ServerReleaseInfo, String> {
+    if release.draft || release.prerelease || parse_tag(&release.tag_name).is_none() {
+        return Err(format!("Unexpected MHServerEmu release '{}'", release.tag_name));
+    }
+    Ok(ServerReleaseInfo {
+        tag: release.tag_name.clone(),
+        size: server_asset(release)?.size,
+        html_url: format!("https://github.com/{SERVER_REPO}/releases/tag/{}", release.tag_name),
+    })
+}
+
+/// The latest MHServerEmu release on Crypto137's GitHub. Downloads nothing.
+#[tauri::command]
+pub async fn check_server_release() -> Result<ServerReleaseInfo, String> {
+    let release: GhRelease = get_json(&client()?, &format!("https://api.github.com/repos/{SERVER_REPO}/releases/latest")).await?;
+    server_release_info(&release)
+}
+
+/// The zip of MHServerEmu release `tag`, checked against GitHub's sha256.
+pub(crate) async fn download_server_release(tag: &str) -> Result<Vec<u8>, String> {
+    // parse_tag only passes "1.2.3" or "v1.2.3", so the tag is safe in the URL.
+    parse_tag(tag).ok_or_else(|| format!("Unexpected MHServerEmu release tag '{tag}'"))?;
+    let client = client()?;
+    let release: GhRelease = get_json(&client, &format!("https://api.github.com/repos/{SERVER_REPO}/releases/tags/{tag}")).await?;
+    server_release_info(&release)?;
+    let asset = server_asset(&release)?;
+    let zip = download(None, &client, asset, MAX_SERVER_ZIP, true).await?;
+    check_sha256(&zip, asset.digest.as_deref())?;
+    Ok(zip)
+}
+
 #[tauri::command]
 pub async fn install_app_update(app: AppHandle, version: String) -> Result<(), String> {
     if cfg!(debug_assertions) {
@@ -488,6 +653,60 @@ mod tests {
             published_at: None,
             assets: vec![],
         }
+    }
+
+    fn asset(name: &str) -> GhAsset {
+        GhAsset {
+            name: name.into(),
+            size: 10,
+            browser_download_url: format!("https://github.com/{JARVIS_REPO}/releases/download/x/{name}"),
+            digest: None,
+        }
+    }
+
+    #[test]
+    fn server_release_needs_one_zip_and_a_plain_tag() {
+        let mut r = rel("1.0.3", false, false, "");
+        r.assets = vec![asset("MHServerEmu-1.0.3.zip"), asset("notes.txt")];
+        let info = server_release_info(&r).unwrap();
+        assert_eq!((info.tag.as_str(), info.size), ("1.0.3", 10));
+        assert_eq!(info.html_url, format!("https://github.com/{SERVER_REPO}/releases/tag/1.0.3"));
+        r.assets.push(asset("MHServerEmu-1.0.3-linux.zip"));
+        assert!(server_release_info(&r).is_err(), "two zips");
+        let mut pre = rel("1.1.0", false, true, "");
+        pre.assets = vec![asset("MHServerEmu-1.1.0.zip")];
+        assert!(server_release_info(&pre).is_err(), "prerelease");
+    }
+
+    #[test]
+    fn jarvis_release_picks_its_one_zip_and_compares_versions() {
+        let mut r = rel("1.1.0", false, false, "");
+        r.assets = vec![asset("Jarvis-1.1.0.zip"), asset("notes.txt")];
+        let info = jarvis_release_info(&r, Some("1.0.0-96ff754")).unwrap();
+        assert_eq!((info.latest.as_str(), info.installed.as_deref(), info.update_available), ("1.1.0", Some("1.0.0"), true));
+        assert_eq!(info.html_url, format!("https://github.com/{JARVIS_REPO}/releases/tag/1.1.0"));
+        assert!(!jarvis_release_info(&r, Some("1.1.0-abcdef0")).unwrap().update_available);
+        assert!(!jarvis_release_info(&r, None).unwrap().update_available);
+
+        r.assets.push(asset("Jarvis-1.1.0-debug.zip"));
+        assert!(jarvis_release_info(&r, None).is_err(), "two zips: unclear which to install");
+        r.assets.clear();
+        assert!(jarvis_release_info(&r, None).is_err());
+
+        let mut pre = rel("1.2.0", false, true, "");
+        pre.assets = vec![asset("Jarvis-1.2.0.zip")];
+        assert!(jarvis_release_info(&pre, None).is_err());
+    }
+
+    #[test]
+    fn jarvis_download_must_match_githubs_sha256() {
+        use sha2::Digest;
+        let hex = format!("{:x}", sha2::Sha256::digest(b"zip"));
+        assert!(check_sha256(b"zip", Some(&format!("sha256:{hex}"))).is_ok());
+        assert!(check_sha256(b"zip", Some(&format!("sha256:{}", hex.to_uppercase()))).is_ok());
+        assert!(check_sha256(b"tampered", Some(&format!("sha256:{hex}"))).is_err());
+        assert!(check_sha256(b"zip", Some(&hex)).is_err(), "no algorithm prefix");
+        assert!(check_sha256(b"zip", None).is_err(), "no hash listed");
     }
 
     #[test]

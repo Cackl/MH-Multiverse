@@ -70,6 +70,8 @@ pub struct ImportSummary {
     pub controlled_entity_count: usize,
     pub user_level: u8,
     pub flags: i32,
+    /// Game version the save is from, like "1.52". None when it has no readable one.
+    pub version: Option<String>,
 }
 
 /// A single account entry. Used by the frontend both to pre-check Add-mode
@@ -104,6 +106,8 @@ pub struct ImportOverrides {
     /// If Some and non-empty the password is re-hashed; otherwise the
     /// original PasswordHash / Salt blobs from the JSON are kept as-is.
     pub new_password: Option<String>,
+    /// The account's user level, or None to keep the export's.
+    pub user_level: Option<u8>,
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -256,6 +260,11 @@ fn max_existing_id(conn: &Connection) -> Result<i64, rusqlite::Error> {
 pub fn parse_import_json(json_path: String, server_exe: String) -> Result<ImportSummary, String> {
     let data = read_and_parse(&json_path)?;
     check_export_build(&data, crate::versions::server_version(&server_exe))?;
+    let version = BASE64
+        .decode(&data.player.archive_data)
+        .ok()
+        .and_then(|player| save_game_build(&player))
+        .map(crate::versions::build_label);
     Ok(ImportSummary {
         player_name: data.player_name,
         email: data.email,
@@ -265,6 +274,7 @@ pub fn parse_import_json(json_path: String, server_exe: String) -> Result<Import
         controlled_entity_count: data.controlled_entities.len(),
         user_level: data.user_level,
         flags: data.flags,
+        version,
     })
 }
 
@@ -431,6 +441,7 @@ pub fn import_account(
                 email: None,
                 player_name: None,
                 new_password: None,
+                user_level: None,
             });
             do_add_with_overrides(&tx, &overrides, &data)
         }
@@ -621,7 +632,8 @@ fn do_add_with_overrides(
         }
     };
 
-    do_add(conn, &final_email, &final_name, &final_hash, &final_salt, data)
+    let user_level = overrides.user_level.unwrap_or(data.user_level);
+    do_add(conn, &final_email, &final_name, &final_hash, &final_salt, user_level, data)
 }
 
 fn do_add(
@@ -630,6 +642,7 @@ fn do_add(
     player_name: &str,
     password_hash: &[u8],
     salt: &[u8],
+    user_level: u8,
     data: &ImportJson,
 ) -> Result<(), String> {
     // Uniqueness checks.
@@ -664,7 +677,7 @@ fn do_add(
             player_name,
             password_hash,
             salt,
-            data.user_level as i32,
+            user_level as i32,
             data.flags
         ],
     )

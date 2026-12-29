@@ -32,11 +32,19 @@ fn creates_the_server_folder_and_finds_the_client_data_above_the_exe() {
         std::fs::write(data.join(f), f).unwrap();
     }
     assert_eq!(client_game_dir(exe.to_str().unwrap()), Some(data.clone()));
+    assert_eq!(get_client_dir(exe.to_string_lossy().into()).unwrap(), client.path().to_string_lossy());
 
     let server = tempfile::tempdir().unwrap();
     let to = server.path().join("Data").join("Game");
     assert_eq!(copy_missing(&data, &to).unwrap(), FILES.to_vec());
     assert!(missing_in(&to).is_empty());
+}
+
+#[test]
+fn the_client_folder_is_the_exes_own_when_there_is_no_game_data() {
+    let client = tempfile::tempdir().unwrap();
+    let exe = client.path().join("MarvelHeroesOmega.exe");
+    assert_eq!(get_client_dir(exe.to_string_lossy().into()).unwrap(), client.path().to_string_lossy());
 }
 
 #[test]

@@ -31,7 +31,10 @@ export function setUnsaved(key: string, label: string | null) {
 // The pending in-app confirmation, rendered by ConfirmDialog.svelte.
 export type ConfirmRequest = {
   title: string
+  /** Text in `backticks` shows as code, for file names and folders, or as a link when it starts with https://. */
   message: string
+  /** Guidance in an "i" note box under the message. */
+  note?: string
   okLabel: string
   cancelLabel: string
   okClass?: string // defaults to btn-red
@@ -400,6 +403,12 @@ export interface Server {
   linked_id?: string
   /** Local profiles: Launch starts the server first when it isn't running. */
   start_server?: boolean
+  /** Patch pak file names for Jarvis's -patchpak. Only the first is used. Local profiles use their server's patch.sip. */
+  patch_paks?: string[]
+  /** A pak manifest link from the server owner. When set, the patch pak comes from it. */
+  manifest_url?: string
+  /** Encrypted, never the password itself. Only read to tell whether one is saved. */
+  password_enc?: string
 }
 
 export interface AppConfig {
@@ -496,6 +505,8 @@ export const activeServerId = writable<string>('')
 
 // The Launch page's Get Started guide, opened by hand. Kept here so a remount on a new server exe keeps it open.
 export const guideRequested = writable<boolean>(false)
+// The Set up a local server dialog. App shows it, since setting the new server exe remounts the Launch tab partway through.
+export const localSetupOpen = writable<boolean>(false)
 // Get Started's game data copy. Kept here so closing and reopening the guide can't start a second copy.
 export const gameDataCopying = writable<boolean>(false)
 
@@ -700,12 +711,13 @@ export async function handleCloseRequest(id: number) {
 }
 
 /** Why the active version can't change right now, or null when it can. */
-export const switchBlocked = derived([serverRunning, gameRunning, updateRunning], ([server, game, update]) =>
+export const switchBlocked = derived([serverRunning, gameRunning, updateRunning, localSetupOpen], ([server, game, update, setup]) =>
   update ? 'Wait for the update to finish'
+  : setup ? 'Finish or cancel the local server setup first'
   : server || game ? 'Stop the server and the game first'
   : null)
 
-/** Switching is refused while the server, the game or an update runs. Throws the reason.
+/** Switching is refused while the server, the game or an update runs, or local server setup is open. Throws the reason.
  *  Open editors hold the old version's data, so unsaved edits are confirmed first. */
 export async function activateLinked(id: string): Promise<void> {
   if (id === get(appConfig).active_linked_id) return

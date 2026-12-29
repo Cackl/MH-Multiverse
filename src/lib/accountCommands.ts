@@ -1,6 +1,6 @@
 import { get } from 'svelte/store'
 import { invoke } from '@tauri-apps/api/core'
-import { appConfig, startServer, serverStartError, serverReady, serverLog } from './store'
+import { appConfig, startServer, stopServerNow, serverStartError, serverReady, serverLog } from './store'
 
 // Account changes go through the server's own console commands, so the server validates and
 // stores them exactly as it would for an in-game admin. Account.db is only ever read here
@@ -69,6 +69,9 @@ export function validatePlayerName(name: string): string {
 export function validateNewAccount({ email, playerName, password }: AccountInput): string {
   return validateEmail(email) || validatePlayerName(playerName) || validatePassword(password)
 }
+
+// Mirrors do_add's conflict errors in accounts.rs, which start with a code for the Add Server fields.
+const CONFLICT = /^(EMAIL|NAME)_CONFLICT:/
 
 const realSleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 
@@ -198,4 +201,44 @@ export async function syncAccount(input: SyncInput, t: Timing = {}): Promise<Acc
     if (!admin || !('ok' in admin) || !admin.ok) warning = 'Making it an admin account was not confirmed. Check the Server console.'
   }
   return { ok: true, created: !exists, startedServer: server.started, warning }
+}
+
+/**
+ * Adds an `!account download` backup to Account.db as a new account, never over an existing one.
+ * The server creates Account.db on its first start, so a new server is started once for that.
+ * The import needs it stopped, so it is stopped either way.
+ */
+export async function importAccount(input: AccountInput & { makeAdmin: boolean }, jsonPath: string, t: Timing = {}): Promise<{ error: string } | null> {
+  const { email, playerName, password, makeAdmin } = input
+  const invalid = validateNewAccount(input)
+  if (invalid) return { error: invalid }
+  const serverExe = get(appConfig).server_exe
+  const blocked = await invoke<string[]>('blocked_player_names', { serverExe }).catch((): string[] => [])
+  if (blocked.includes(playerName.toLowerCase())) return { error: "That player name isn't allowed on this server." }
+
+  const timings = timing(t)
+  const hasDb = await invoke('list_accounts_for_import', { serverExe }).then(() => true, () => false)
+  if (!hasDb) {
+    const server = await ensureReady(timings)
+    if ('error' in server) return server
+  }
+  if (await serverIsRunning()) {
+    timings.onStatus('Stopping the server...')
+    await stopServerNow()
+    // The app force-closes a server that doesn't stop, so this only runs out if that fails too.
+    for (let waited = 0; await serverIsRunning(); waited += timings.pollMs) {
+      if (waited >= timings.startTimeoutMs) return { error: "The server didn't stop. Stop it on the Server tab and try again." }
+      await timings.sleep(timings.pollMs)
+    }
+  }
+  timings.onStatus('Importing the backup...')
+  try {
+    await invoke('import_account', {
+      serverExe, jsonPath, mode: 'add', targetId: null,
+      overrides: { email, player_name: playerName, new_password: password, user_level: makeAdmin ? 2 : 0 },
+    })
+    return null
+  } catch (e) {
+    return { error: String(e).replace(CONFLICT, '') }
+  }
 }

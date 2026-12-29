@@ -6,7 +6,7 @@ use crate::store::DisplayNameState;
 
 // ── Pak format ────────────────────────────────────────────────────────────────
 
-const PAK_SIGNATURE: u32 = 1196441931; // "KAPG" little-endian
+pub(crate) const PAK_SIGNATURE: u32 = 1196441931; // "KAPG" little-endian
 const PAK_VERSION: u32 = 1;
 
 // ── Types ─────────────────────────────────────────────────────────────────────

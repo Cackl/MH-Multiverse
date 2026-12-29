@@ -66,6 +66,15 @@ fn unexpected_entries_in_code_folders_are_flagged() {
 }
 
 #[test]
+fn any_new_top_level_dll_is_flagged() {
+    let d = fixture("sideload");
+    let t = record(&d);
+    std::fs::write(d.join("version.dll"), b"planted").unwrap();
+    std::fs::write(d.join("notes.txt"), b"ignored").unwrap();
+    assert_eq!(diff(&t.files, &scan_set(&d).unwrap()), ["added: version.dll"]);
+}
+
+#[test]
 fn status_states() {
     let d = fixture("status");
     let mut cfg = OverlayConfig::default();

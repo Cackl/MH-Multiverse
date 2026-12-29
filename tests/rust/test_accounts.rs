@@ -19,7 +19,7 @@ fn seeded_db() -> (tempfile::TempDir, String, Connection) {
 }
 
 fn no_overrides() -> ImportOverrides {
-    ImportOverrides { email: None, player_name: None, new_password: None }
+    ImportOverrides { email: None, player_name: None, new_password: None, user_level: None }
 }
 
 fn sample_data() -> ImportJson {
@@ -38,6 +38,15 @@ fn parse_import_json_summary() {
     assert_eq!(summary.controlled_entity_count, 1);
     assert_eq!(summary.user_level, 0);
     assert_eq!(summary.flags, 0);
+    // The sample has no real save data.
+    assert_eq!(summary.version, None);
+    let mut export: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    export["Player"]["ArchiveData"] = BASE64.encode(header(&[0x9b, 0xa5, 0x1d])).into();
+    let real = tempfile::tempdir().unwrap();
+    let real_path = real.path().join("export.json");
+    fs::write(&real_path, export.to_string()).unwrap();
+    let real_summary = parse_import_json(real_path.to_string_lossy().to_string(), String::new()).unwrap();
+    assert_eq!(real_summary.version.as_deref(), Some("1.52"));
 
     // A server of another version refuses the file as soon as it's picked.
     let (tmp, server_exe) = empty_server();
@@ -125,6 +134,7 @@ fn account_password_matches_table() {
         email: Some("pw@test.local".into()),
         player_name: Some("PwPlayer".into()),
         new_password: Some("s3cret".into()),
+        user_level: None,
     };
     do_add_with_overrides(&conn, &overrides, &sample_data()).unwrap();
 
@@ -256,6 +266,7 @@ fn import_add_override_email() {
         email: Some("custom@test.local".to_string()),
         player_name: None,
         new_password: None,
+        user_level: Some(2),
     };
     do_add_with_overrides(&conn, &overrides, &data).unwrap();
 
@@ -263,6 +274,11 @@ fn import_add_override_email() {
         .query_row("SELECT COUNT(*) FROM Account WHERE Email = ?1", ["custom@test.local"], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
+    // The export's own level is 0.
+    let level: i64 = conn
+        .query_row("SELECT UserLevel FROM Account WHERE Email = ?1", ["custom@test.local"], |r| r.get(0))
+        .unwrap();
+    assert_eq!(level, 2);
     let orig_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM Account WHERE Email = ?1", ["imported@test.local"], |r| r.get(0))
         .unwrap();

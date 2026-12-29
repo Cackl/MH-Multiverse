@@ -5,7 +5,7 @@ const invokeMock = vi.hoisted(() => vi.fn())
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }))
 
 import { appConfig, serverStartError, serverReady, serverRunning, appendLog, clearLog } from '../../src/lib/store'
-import { validateNewAccount, validatePassword, syncAccount, sendAndWait } from '../../src/lib/accountCommands'
+import { validateNewAccount, validatePassword, syncAccount, importAccount, sendAndWait } from '../../src/lib/accountCommands'
 
 const noWait = { sleep: async () => {}, pollMs: 1, startTimeoutMs: 5, replyTimeoutMs: 5 }
 const good = { email: 'a@b.co', playerName: 'Player', password: 'pw1' }
@@ -290,6 +290,80 @@ describe('syncAccount', () => {
       return base(cmd, args)
     })
     expect(await syncAccount(good, noWait)).toMatchObject({ ok: true, created: true })
+  })
+})
+
+describe('importAccount', () => {
+  // `db`: Account.db exists. `running`: the server is up. Starting it creates Account.db.
+  function fake(f: { db?: boolean; running?: boolean; neverStops?: boolean; importError?: string; blocked?: string[] }) {
+    let db = f.db ?? false
+    let running = f.running ?? false
+    serverRunning.set(running)
+    serverReady.set(running)
+    const steps: string[] = []
+    let args: any
+    invokeMock.mockImplementation(async (cmd: string, a?: any) => {
+      switch (cmd) {
+        case 'blocked_player_names': return f.blocked ?? []
+        case 'list_accounts_for_import': if (!db) throw new Error('Account.db not found.'); return []
+        case 'server_is_running': return running
+        case 'start_server':
+          steps.push('start'); running = db = true
+          serverRunning.set(true); serverReady.set(true)
+          return
+        case 'stop_server':
+          steps.push('stop')
+          if (!f.neverStops) { running = false; serverRunning.set(false) }
+          return
+        case 'import_account':
+          expect(running).toBe(false)
+          steps.push('import'); args = a
+          if (f.importError) throw f.importError
+          return null
+        default: throw new Error(`unexpected ${cmd}`)
+      }
+    })
+    return { steps, args: () => args }
+  }
+  const input = { ...good, makeAdmin: true }
+
+  it('starts a new server once to create Account.db, then stops it to import', async () => {
+    const b = fake({})
+    expect(await importAccount(input, 'C:/b.json', noWait)).toBeNull()
+    expect(b.steps).toEqual(['start', 'stop', 'import'])
+    expect(b.args()).toMatchObject({
+      jsonPath: 'C:/b.json', mode: 'add',
+      overrides: { email: 'a@b.co', player_name: 'Player', new_password: 'pw1', user_level: 2 },
+    })
+  })
+
+  it("doesn't start a server that already has Account.db", async () => {
+    const b = fake({ db: true })
+    expect(await importAccount({ ...input, makeAdmin: false }, 'C:/b.json', noWait)).toBeNull()
+    expect(b.steps).toEqual(['import'])
+    expect(b.args().overrides.user_level).toBe(0)
+  })
+
+  it('stops a running server first, and gives up when it stays up', async () => {
+    const ok = fake({ db: true, running: true })
+    expect(await importAccount(input, 'C:/b.json', noWait)).toBeNull()
+    expect(ok.steps).toEqual(['stop', 'import'])
+
+    const stuck = fake({ db: true, running: true, neverStops: true })
+    expect((await importAccount(input, 'C:/b.json', noWait))?.error).toContain("didn't stop")
+    expect(stuck.steps).toEqual(['stop'])
+  })
+
+  it('refuses bad input and blocked names before touching the server', async () => {
+    const b = fake({ blocked: ['player'] })
+    expect((await importAccount({ ...input, password: '' }, 'C:/b.json', noWait))?.error).toBe('Password is required.')
+    expect((await importAccount(input, 'C:/b.json', noWait))?.error).toContain("isn't allowed")
+    expect(b.steps).toEqual([])
+  })
+
+  it('shows a conflict without its code', async () => {
+    fake({ db: true, importError: "EMAIL_CONFLICT:Email 'a@b.co' is already registered." })
+    expect((await importAccount(input, 'C:/b.json', noWait))?.error).toBe("Email 'a@b.co' is already registered.")
   })
 })
 

@@ -15,14 +15,16 @@
     appConfig, activeServerId,
     selectServer, deleteServer, guideRequested,
     gameRunning, overlayStatus, overlayInject, type OverlayStatus, activeTab, settingsSection,
-    serverRunning, activateLinked, type Server
+    serverRunning, activateLinked, askConfirm, type Server
   } from '../../lib/store'
+  import { gameFilesPrompt, type GameFile } from '../../lib/jarvis'
   import { ensureServerReady } from '../../lib/accountCommands'
   import { tip } from '../../lib/tooltip'
   import ServerModal from './ServerModal.svelte'
   import { openCard } from '../settings/integrations/IntegrationCard.svelte'
   import PanelSidebar from '../PanelSidebar.svelte'
   import GetStarted from './GetStarted.svelte'
+  import ClientSetup from './ClientSetup.svelte'
 
   // An old error clears when the tab opens again, but not during a launch that remounted it.
   if (!get(launching)) launchError.set('')
@@ -119,6 +121,9 @@
     editingServer = null
   }
 
+  let setup: ClientSetup | undefined
+  let launchBlock = ''
+
   async function launch() {
     if (!activeServer) return
     const profile = activeServer
@@ -128,10 +133,18 @@
     overlayInject.set(null)
     // A switch remounts this panel, so from here on read stores with get(), not $.
     try {
+      // May ask to download a new patch pak, so before anything else changes.
+      if (setup && !await setup.beforeLaunch()) return
       if (target) {
         await activateLinked(target.id)
         // Unsaved edits were kept.
         if (get(appConfig).active_linked_id !== target.id) return
+      }
+      // DLLs in the game folder the player hasn't allowed. Launch refuses them until allowed here.
+      const files = await invoke<GameFile[]>('check_game_files')
+      if (files.length) {
+        if (!await askConfirm({ ...gameFilesPrompt(files), okLabel: 'Allow and launch', cancelLabel: 'Cancel' })) return
+        await invoke('trust_game_files', { files })
       }
       if (profile.is_local && profile.start_server && get(appConfig).server_exe && !get(serverRunning)) {
         startingServer.set(true)
@@ -258,41 +271,19 @@
           </div>
         </div>
 
-        <!-- Credential fields -->
-        <div class="detail-fields">
-          <div class="field-group">
-            <span class="field-label">Username</span>
-            <div class="field-value username-value">
-              {#if activeServer.email}
-                {activeServer.email}
-              {:else}
-                <span class="field-empty">Not set</span>
-              {/if}
-            </div>
-          </div>
-          <div class="field-group">
-            <span class="field-label">Password</span>
-            <div class="field-value">
-              <span class="masked">************</span>
-              <span class="badge badge-enc">AES-256</span>
-            </div>
-          </div>
-        </div>
+        {#key activeServer.id}<ClientSetup bind:this={setup} bind:launchBlock server={activeServer} launchError={$launchError} />{/key}
       </div>
 
       <!-- Launch bar -->
       <div class="launch-bar">
-        {#if $launchError}
-          <div class="launch-error">{$launchError}</div>
-        {/if}
         {#if remote}
           <button class="btn btn-secondary" use:tip={homeUrl} on:click={() => openUrl(homeUrl)}>Home</button>
         {/if}
         <button class="btn btn-secondary" use:tip={dashboardUrl} on:click={() => openUrl(dashboardUrl)}>Dashboard</button>
-        {#if switchTo && !$launchError}
-          <span class="switch-note" class:warn={$serverRunning} use:tip={switchTo.name}>
-            {$serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
-          </span>
+        {#if switchTo}
+          {@const switchText = $serverRunning ? `Stop the server to switch to ${switchTo.name}` : `Launch switches to ${switchTo.name}`}
+          <!-- The whole note as its tooltip, since a narrow window cuts it short. -->
+          <span class="switch-note" class:warn={$serverRunning} use:tip={switchText}>{switchText}</span>
         {/if}
         {#if $overlayStatus?.auto_inject}
           <button
@@ -308,8 +299,8 @@
         {/if}
         <button
           class="btn btn-launch"
-          use:tip={!launchExe ? 'Set the game executable in Settings' : ''}
-          disabled={!launchExe || !activeServer || $launching || $gameRunning || (!!switchTo && $serverRunning)}
+          use:tip={!launchExe ? 'Set the game executable in Settings' : launchBlock}
+          disabled={!launchExe || !activeServer || !!launchBlock || $launching || $gameRunning || (!!switchTo && $serverRunning)}
           on:click={launch}
         >
           {$gameRunning ? 'Game Running' : $startingServer ? 'Starting Server...' : $launching ? 'Launching...' : 'Launch Game'}
@@ -346,7 +337,9 @@
     z-index: 1;
     flex: 1;
     display: grid;
-    grid-template-columns: var(--sidebar-wide) 1fr;
+    /* minmax(0, ...) lets the column shrink below its content, so a long launch bar note or a wide
+       Get Started row ellipsizes instead of pushing Launch Game past the window. */
+    grid-template-columns: var(--sidebar-wide) minmax(0, 1fr);
     grid-template-rows: 1fr auto;
     overflow: hidden;
   }
@@ -466,31 +459,6 @@
     flex-shrink: 0;
   }
 
-  .detail-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  .field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  /* The AES-256 badge makes the Password box taller than Username; a shared minimum keeps them level. */
-  .detail-fields .field-value { min-height: 36px; }
-
-  .field-empty {
-    color: var(--text-3);
-    font-style: italic;
-  }
-
-  .masked {
-    letter-spacing: 0.15em;
-    color: var(--text-3);
-  }
-
   /* -- Launch bar -- */
   .launch-bar {
     grid-column: 2;
@@ -523,6 +491,8 @@
 
   .overlay-note {
     margin-left: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -556,6 +526,7 @@
   .overlay-note.warn .overlay-dot { background: var(--amber); }
   .btn-launch {
     margin-left: auto;
+    flex-shrink: 0;
     padding: 10px 32px;
     font-family: var(--font-head);
     font-size: 14px;

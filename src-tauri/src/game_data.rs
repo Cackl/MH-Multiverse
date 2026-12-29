@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-const FILES: [&str; 2] = ["Calligraphy.sip", "mu_cdata.sip"];
+pub(crate) const FILES: [&str; 2] = ["Calligraphy.sip", "mu_cdata.sip"];
 
 /// The files missing from a Data/Game folder.
 fn missing_in(game_dir: &Path) -> Vec<&'static str> {
@@ -24,19 +24,29 @@ fn copy_missing(from: &Path, to: &Path) -> Result<Vec<&'static str>, String> {
 }
 
 /// Checks the exe first, so a client picked as the server never gets the files in its own folder.
-fn server_game_dir(server_exe: &str) -> Result<PathBuf, String> {
+pub(crate) fn server_game_dir(server_exe: &str) -> Result<PathBuf, String> {
     crate::paths::check_server_exe(server_exe)?;
     Ok(crate::paths::server_dir(server_exe)?.join("Data").join("Game"))
 }
 
 /// The client's Data/Game: searched up from the game exe, as `overlay::sip_candidates` does.
-fn client_game_dir(game_exe: &str) -> Option<PathBuf> {
+pub(crate) fn client_game_dir(game_exe: &str) -> Option<PathBuf> {
     Path::new(game_exe)
         .ancestors()
         .skip(1)
         .take(5)
         .map(|d| d.join("Data").join("Game"))
         .find(|d| missing_in(d).is_empty())
+}
+
+/// The client's root folder, which holds Data and UnrealEngine3. The exe's own folder when Data/Game isn't found.
+#[tauri::command]
+pub fn get_client_dir(game_exe: String) -> Result<String, String> {
+    client_game_dir(&game_exe)
+        .and_then(|d| d.ancestors().nth(2).map(Path::to_path_buf))
+        .or_else(|| Path::new(&game_exe).parent().map(Path::to_path_buf))
+        .map(|d| d.to_string_lossy().to_string())
+        .ok_or_else(|| "Cannot find the game folder.".into())
 }
 
 #[tauri::command]

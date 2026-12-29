@@ -36,6 +36,7 @@ import {
   activateLinked,
   switchBlocked,
   updateRunning,
+  localSetupOpen,
   updateOutcome,
   runServerUpdate,
   serverRunning,
@@ -210,12 +211,13 @@ describe('unsaved-changes guard', () => {
     expect(get(appConfig).active_linked_id).toBe('b')
   })
 
-  it('a switch while the server, the game or an update runs is refused before asking', async () => {
+  it('a switch while the server, the game, an update or local server setup runs is refused before asking', async () => {
     invokeMock.mockReset()
     appConfig.update(c => ({ ...c, active_linked_id: 'a' }))
     setUnsaved('events', 'Events')
     for (const [flag, reason] of [
       [updateRunning, 'Wait for the update to finish'],
+      [localSetupOpen, 'Finish or cancel the local server setup first'],
       [serverRunning, 'Stop the server and the game first'],
       [gameRunning, 'Stop the server and the game first'],
     ] as const) {

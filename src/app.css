@@ -1056,6 +1056,39 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .close-btn:hover { color: var(--text-0); background: var(--bg-3); border-color: var(--border-mid); }
 .close-btn svg { width: 14px; height: 14px; }
 
+/* ── Note box: an "i" (or "!" with .note-warning) beside a line of guidance ── */
+.import-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-3);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.import-note.note-warning {
+  background: var(--amber-dim);
+  color: var(--amber-bright);
+}
+.import-note.note-warning .note-icon {
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+  color: var(--amber-bright);
+}
+.note-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-lit);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  font-size: var(--fs-min);
+  color: var(--text-3);
+}
+
 /* Row remove button in editor tables. */
 .del-btn {
   width: 22px; height: 22px;
@@ -1450,4 +1483,19 @@ button.side-item.active:hover, .side-item[role="button"].active:hover { color: v
   flex: 1;
   height: 1px;
   background: var(--border-mid);
+}
+
+/* Busy spinner, beside a status line */
+.spinner {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 2px solid var(--border-lit);
+  border-top-color: var(--text-1);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
 }

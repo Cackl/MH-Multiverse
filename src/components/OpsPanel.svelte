@@ -39,6 +39,7 @@
   const STAGE_LABELS: Record<string, string> = {
     backing_up:  'Creating backup...',
     downloading: 'Downloading...',
+    verifying:   'Checking sha256...',
     extracting:  'Extracting archive...',
     installing:  'Installing files...',
     done:        'Complete',
@@ -389,6 +390,10 @@
             {:else}
               <span class="info-value dim">—</span>
             {/if}
+          </div>
+          <div class="info-row">
+            <span class="info-label">Source</span>
+            <span class="info-value">nightly.link/Crypto137/MHServerEmu</span>
           </div>
           {#if updateInfo?.installed_build_date}
             <div class="info-row">

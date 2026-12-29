@@ -1,6 +1,6 @@
 [package]
 name = "mh-multiverse"
-version = "1.9.0"
+version = "1.10.0"
 description = "A desktop launcher and server management tool built for MHServerEmu"
 authors = ["cackl"]
 license = ""
@@ -44,6 +44,7 @@ sha2    = "0.10"
 rand    = "0.8"
 minisign-verify = "0.2.5"
 semver = "1.0.28"
+crc32fast = "1"
 
 [dev-dependencies]
 tempfile = "3"
