@@ -74,7 +74,7 @@ mh-multiverse/
 │       │   ├── LaunchPanel.svelte Server profiles, credentials, game launch (shows an "Overlay" indicator when inject-on-launch is on; clicking it opens the Overlay card in Settings)
 │       │   ├── GetStarted.svelte  Launch-page card shown with no servers: Game, Jarvis (optional, Install or Update), Join a server, Host your own server. Reopened by the Servers header's ? button
 │       │   ├── ClientSetup.svelte The Launch page's Profile card: account, game install, Jarvis status, patch pak dropdown or manifest link
-│       │   ├── LocalServerSetup.svelte  Set up a local server dialog: an MHServerEmu exe the player has or the 1.52 GitHub release, game data, local profile
+│       │   ├── LocalServerSetup.svelte  Set up a local server dialog, in two steps, shown by App.svelte so a new server exe does not close it: an MHServerEmu exe the player has or the 1.52 GitHub release, game data, local profile with a new account or one from a backup
 │       │   └── ServerModal.svelte Add/edit server dialog; tabs Remote / Local / From Backup. Local
 │       │                          profiles on an Account.db server sync the account on Save
 │       │                          (accountCommands.ts); From Backup imports or restores by storage mode
@@ -536,7 +536,7 @@ Imports server profiles from uploaded JSON files, detected by shape: Bifrost `Bi
 
 | Command | Parameters | Returns | Description |
 |---|---|---|---|
-| `parse_import_json` | `json_path: String, server_exe: String` | `ImportSummary` | Parse an export file and summarise it, refusing one from another game version than the server's; no database access |
+| `parse_import_json` | `json_path: String, server_exe: String` | `ImportSummary` | Parse an export file and summarise it, refusing one from another game version than the server's; no database access. The summary's `version` is the save's own, which setup checks before there is a server |
 | `scan_download_backups` | `game_exe: String` | `Vec<BackupFileEntry>` | List candidate files in `<game_exe_dir>/Download/` by filename pattern only |
 | `list_accounts_for_import` | `server_exe: String` | `Vec<AccountEntry>` | All accounts (id, player name, email) — used for Add conflict pre-checks and Restore target resolution |
 | `import_account` | `server_exe: String, json_path: String, mode: String, target_id: Option<String>, overrides: Option<ImportOverrides>` | `Option<String>` | `mode: "add"` creates a new account (`overrides` applies); `mode: "replace"` first copies Account.db to `Account.db.multiverse-<timestamp>.bak` (returned, pruned like the JSON save copies by `[SQLiteDBManager] MaxBackupNumber`), then overwrites `target_id`'s game data only (`overrides` ignored). `target_id` is a decimal string (see u64 Precision) |
@@ -954,7 +954,7 @@ parse_import_json(json_path, server_exe)
   → return a summary only (no DB access)
 
 import_account(mode: "add", overrides)
-  → resolve final email/player_name/password (overrides win, else export values)
+  → resolve final email/player_name/password/user_level (overrides win, else export values)
   → EMAIL_CONFLICT / NAME_CONFLICT if already registered
   → INSERT Account row
   → insert_player_data: remap every entity's DbGuid, rewrite ContainerDbGuid
@@ -977,6 +977,8 @@ restore_json_account(server_exe, json_path)   [JSON storage only]
   → write the file as is with UserLevel = 2 (no remap: the loader doesn't check the Id)
   → write its PlayerName to [JsonDBManager] PlayerName in ConfigOverride.ini
 ```
+
+Set up a local server imports with `importAccount` (`accountCommands.ts`), always in add mode so an existing account is never overwritten. It starts a new server once to create Account.db, and stops it for the import. JSON storage goes through `restore_json_account`.
 
 The remap step means an imported file's original account identity is irrelevant to whether it can be written — Replace will happily attach any file's data to any target. `ServerModal`'s Restore tab is the only safeguard: it resolves the target account from the profile's own `email` and hard-blocks the Restore button if the selected file's email/player name don't match that account, since nothing on the backend would otherwise catch a mismatched file.
 

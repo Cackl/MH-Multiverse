@@ -1,17 +1,15 @@
 <script lang="ts">
-  import { appConfig, activeTab, settingsSection, gameRunning } from '../../lib/store'
+  import { appConfig, activeTab, settingsSection, gameRunning, localSetupOpen } from '../../lib/store'
   import { invoke } from '@tauri-apps/api/core'
   import { browseGameExe } from '../../lib/browseExe'
   import { tip } from '../../lib/tooltip'
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { JARVIS_ABOUT, JARVIS_RELEASES, formatSize, jarvisAction, type JarvisRelease, type JarvisStatus } from '../../lib/jarvis'
   import { releases, releaseErrors, checkRelease, confirmInstall, installRelease } from '../../lib/jarvisRelease'
-  import LocalServerSetup from './LocalServerSetup.svelte'
 
   export let onAddServer: (tab: 'remote' | 'local') => void
 
   $: hasLocalProfile = $appConfig.servers.some(s => s.is_local)
-  let showSetup = false
 
   let clientVersion: string | null = null
   // A result for a path that has since changed is dropped.
@@ -130,7 +128,7 @@
           <span class="row-desc wraps">Download MHServerEmu or use one you have. Game data and a local profile are set up with it.</span>
         {/if}
       </div>
-      <button class="btn btn-sm btn-outline" disabled={!$appConfig.game_exe} on:click={() => showSetup = true}>Set up</button>
+      <button class="btn btn-sm btn-outline" disabled={!$appConfig.game_exe} on:click={() => localSetupOpen.set(true)}>Set up</button>
     </div>
   </section>
 
@@ -138,8 +136,6 @@
 </div>
 </div>
 </div>
-
-{#if showSetup}<LocalServerSetup onClose={() => showSetup = false} />{/if}
 
 <style>
   .get-started {

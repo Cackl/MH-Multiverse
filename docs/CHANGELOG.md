@@ -10,7 +10,7 @@
 - Install, update or uninstall [Jarvis](https://github.com/Crypto137/Jarvis), Crypto137's client mod, under Game installs in `Settings > Marvel Heroes Omega`. It can also be installed and updated from the Get Started page.
   - Nothing downloads until you confirm. The download must match GitHub's sha256, and the build for your client is picked for you.
   - A `dinput8.dll` that isn't Jarvis is never replaced or removed.
-  - Updating replaces any Jarvis you have with Crypto137's, including one that came from a server. The prompt says so first.
+  - Updating replaces any Jarvis you have with Crypto137's, including one that came from a server, so you're prompted beforehand.
 - With Jarvis installed, each server profile can use a patch pak from the game's `Data/Game`, or one you add. Local servers use their own `patch.sip`.
 - Servers can share a manifest link for their patch pak, on its own or in a Server Link. Launch then offers the new pak when yours is out of date.
 - Launch stops and says why when a server needs Jarvis and yours is missing or won't work. This covers manifest links, and local servers with `ValidateClientPakFiles` or `AllowedJarvisVersions` set in Config.
@@ -19,15 +19,16 @@
 - Launch asks before starting the game when a DLL that isn't part of the game is new or has changed. This covers `dinput8.dll`, `Plugins/`, and DLLs beside the game or its web helper.
   - DLLs you already have are asked about once. Jarvis, when installed by Multiverse, is allowed by default.
 - A new Profile card shows the account, game install, Jarvis and patch pak.
-- Get Started is now one card: Game, Jarvis (optional), Join a server and Host your own server.
+- Get Started is now one simplified checklist: Game, Jarvis (optional), Join a server and Host your own server.
 - The process to Set Up a local server has been reworked in a new modal, and replaces the separate MHServerEmu and game data steps from the old Get Started checklist.
   - Use an MHServerEmu you have, or for 1.52 download the latest release from GitHub into an empty or new folder.
-  - A downloaded release can use Account Database or Single Player JSON storage. JSON needs no account.
+  - A downloaded release can use Account Database or Single Player JSON storage.
   - It copies the game data, makes the profile, and in-game account in one go.
+  - The account can come from an `!account download` backup.
 
 ### Settings
 - Linked Versions is now Game Installs. Each one shows its full game version, Jarvis, local server and the profiles that use it, with a "Copy from the game" button when the server is missing Calligraphy / mu_cdata.sip.
-- Folder buttons on each game install open its game and MHServerEmu folders.
+- Folder buttons on each game install open its game and MHServerEmu folders for convenience.
 
 ### Nightly updates
 - Nightly updates must now match the sha256 GitHub lists for them. If they don't, or GitHub can't be reached, nothing is installed.

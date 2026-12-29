@@ -8,9 +8,10 @@
   import OpsPanel from './components/OpsPanel.svelte'
   import AppPanel from './components/settings/AppPanel.svelte'
   import { listen } from '@tauri-apps/api/event'
-  import { activeTab, appConfig, loadConfig, startGameRunningPoll, checkAppUpdate, handleCloseRequest } from './lib/store'
+  import { activeTab, appConfig, loadConfig, startGameRunningPoll, checkAppUpdate, handleCloseRequest, localSetupOpen } from './lib/store'
   import { initServerEventBridge } from './lib/serverEvents'
   import DataPanel from './components/data/DataPanel.svelte'
+  import LocalServerSetup from './components/launch/LocalServerSetup.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
 
   onMount(async () => {
@@ -57,6 +58,7 @@
   </div>
 </div>
 
+{#if $localSetupOpen}<LocalServerSetup onClose={() => localSetupOpen.set(false)} />{/if}
 <ConfirmDialog />
 
 <style>
