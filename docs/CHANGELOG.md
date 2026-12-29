@@ -10,6 +10,7 @@
 - Install, update or uninstall [Jarvis](https://github.com/Crypto137/Jarvis), Crypto137's client mod, under Game installs in `Settings > Marvel Heroes Omega`. It can also be installed and updated from the Get Started page.
   - Nothing downloads until you confirm. The download must match GitHub's sha256, and the build for your client is picked for you.
   - A `dinput8.dll` that isn't Jarvis is never replaced or removed.
+  - Updating replaces any Jarvis you have with Crypto137's, including one that came from a server. The prompt says so first.
 - With Jarvis installed, each server profile can use a patch pak from the game's `Data/Game`, or one you add. Local servers use their own `patch.sip`.
 - Servers can share a manifest link for their patch pak, on its own or in a Server Link. Launch then offers the new pak when yours is out of date.
 - Launch stops and says why when a server needs Jarvis and yours is missing or won't work. This covers manifest links, and local servers with `ValidateClientPakFiles` or `AllowedJarvisVersions` set in Config.
