@@ -2,7 +2,7 @@
 ---
 <br>
 
-# Version 1.11.0 Release
+# Version 1.10.1 Release
 
 ## What's Changed
 
@@ -11,6 +11,13 @@
   - Multiverse only compares the files. It never downloads or installs them.
 - The Manifest link moved from the Profile card to Edit Server, next to the File list link. Saved links are kept.
 - Server Links can include the file list with `&files=...`. Pasting one into an existing profile in Edit Server keeps its email and password.
+
+### Launch
+- For servers with a Manifest or File list link, Launch asks first when your files don't match the server's list, or when `Calligraphy.sip` or `mu_cdata.sip` aren't the game's originals.
+- The Profile card notices a Jarvis you installed by hand when you switch back to Multiverse.
+
+### Jarvis
+- Updating Jarvis now warns that servers can refuse a version they haven't approved.
 
 <br>
 
