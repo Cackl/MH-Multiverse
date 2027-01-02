@@ -1,7 +1,8 @@
 //! Pak manifest links. A server owner hosts a JSON file naming the server's patch pak with its
 //! size and CRC32 (Crypto137's format), and Multiverse downloads the pak when the player's copy
 //! differs. CRC32 is what Jarvis sends at login, so a match means the server's pak check passes.
-//! Paks only: a server's link never supplies Jarvis, plugins or any other DLL.
+//! Paks only: a server's link never supplies Jarvis, plugins or any other DLL. For those Multiverse
+//! only compares the player's files with the server's list and links its download page.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -60,7 +61,7 @@ fn url_allowed(url: &reqwest::Url) -> Result<(), String> {
     if (url.scheme() == "https" && url.host_str().is_some()) || local_test {
         Ok(())
     } else {
-        Err(format!("Pak links must start with https://, and {url} doesn't."))
+        Err(format!("Links must start with https://, and {url} doesn't."))
     }
 }
 
@@ -149,7 +150,8 @@ fn check_pak(data: &[u8], r: &Remote) -> Result<(), String> {
     Ok(())
 }
 
-fn local_copy(path: &Path) -> Option<(u64, u32)> {
+/// A file's size and CRC32.
+pub(crate) fn local_copy(path: &Path) -> Option<(u64, u32)> {
     let bytes = std::fs::read(path).ok()?;
     Some((bytes.len() as u64, crc32fast::hash(&bytes)))
 }
@@ -197,6 +199,100 @@ pub async fn download_manifest_pak(link: String, game_exe: String, site: String,
     check_pak(&data, &r)?;
     tokio::task::spawn_blocking(move || write_pak(&path, &data)).await.map_err(|e| e.to_string())??;
     Ok(PakCheck { have: Some(size), site, file: r.file, size, crc32, current: true, error: None })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct FileList {
+    list_version: u32,
+    #[serde(default)]
+    download_page: String,
+    files: Vec<ListedFile>,
+    package: Option<Package>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Package {
+    files: Vec<ListedFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ListedFile {
+    path: String,
+    sha256: String,
+    #[serde(default)]
+    kind: String,
+}
+
+/// How the player's Jarvis, plugins and screens compare with the server's list.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ServerFiles {
+    /// Names of files that are missing or differ.
+    outdated: Vec<String>,
+    /// The server's download page and its site, when it gives a safe one.
+    page: Option<String>,
+    site: String,
+}
+
+/// Plain names in the folders a server's files go in, so a list can't point a read anywhere else.
+fn listed_path_ok(path: &str) -> bool {
+    let plain = |n: &str| !n.is_empty() && !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let win64 = "UnrealEngine3/Binaries/Win64/";
+    path.strip_prefix(win64).is_some_and(|n| n == "dinput8.dll" || n.strip_prefix("Plugins/").is_some_and(plain))
+        || path.strip_prefix("Data/GFx/MarvelHUD/").is_some_and(plain)
+}
+
+/// Compares the files under `root` with the list. A file can have several allowed versions. A missing file
+/// counts when it's Jarvis or in the server's package, since other plugins may be optional.
+/// The list's signature isn't checked, so nothing here may lead to a download.
+fn compare_files(text: &str, root: &Path) -> Result<ServerFiles, String> {
+    let list: FileList = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("The file list can't be read: {e}"))?;
+    if list.list_version != 1 {
+        return Err(format!("The file list is version {}. Multiverse reads version 1.", list.list_version));
+    }
+    // path -> (name, allowed hashes, needed)
+    let mut wanted = std::collections::BTreeMap::<String, (String, Vec<String>, bool)>::new();
+    let package = list.package.map(|p| p.files).unwrap_or_default();
+    let listed = list.files.into_iter().filter(|f| f.kind != "Game").map(|f| (f.kind == "Jarvis", f));
+    for (needed, f) in listed.chain(package.into_iter().map(|f| (true, f))) {
+        let path = f.path.replace('\\', "/");
+        if !listed_path_ok(&path) {
+            continue;
+        }
+        let name = path.rsplit('/').next().unwrap_or_default().to_string();
+        let entry = wanted.entry(path.to_ascii_lowercase()).or_insert((name, Vec::new(), false));
+        entry.1.push(f.sha256.to_ascii_lowercase());
+        entry.2 |= needed;
+    }
+    if wanted.is_empty() {
+        return Err("The file list has no Jarvis or plugin files.".into());
+    }
+    let outdated = wanted
+        .into_iter()
+        .filter(|(path, (_, hashes, needed))| match std::fs::read(root.join(path)) {
+            Ok(bytes) => !hashes.contains(&crate::jarvis::sha256_of(&bytes)),
+            Err(_) => *needed,
+        })
+        .map(|(_, (name, ..))| name)
+        .collect();
+    let page = reqwest::Url::parse(&list.download_page)
+        .ok()
+        .filter(|u| url_allowed(u).is_ok() && u.username().is_empty() && u.password().is_none());
+    Ok(ServerFiles { outdated, site: page.as_ref().map(site).unwrap_or_default(), page: page.map(String::from) })
+}
+
+/// Reads the server's file list (Tahiti's approved-files.json format) and compares the player's files
+/// with it. Downloads nothing else.
+#[tauri::command]
+pub async fn check_server_files(link: String, game_exe: String) -> Result<ServerFiles, String> {
+    let game_data = client_dir(&game_exe)?;
+    let root = game_data.ancestors().nth(2).ok_or("Cannot find the game folder.")?.to_path_buf();
+    let url = reqwest::Url::parse(link.trim()).map_err(|_| "The file list link isn't a web address.")?;
+    url_allowed(&url)?;
+    let data = get_limited(&url, MAX_MANIFEST).await?;
+    tokio::task::spawn_blocking(move || compare_files(&String::from_utf8_lossy(&data), &root)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

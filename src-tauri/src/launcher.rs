@@ -294,6 +294,8 @@ pub async fn launch_game(app: tauri::AppHandle, server_id: String) -> Result<(),
     let exe = resolve_exe(&exe, opts.force_32bit);
     let mut cmd = Command::new(&exe);
     cmd.args(&args);
+    // Windows also looks for DLLs in the folder a program starts in, which would otherwise be ours.
+    cmd.current_dir(std::path::Path::new(&exe).parent().ok_or("Game executable has no folder.")?);
     // Without these the Steam build asks Steam to restart it using Steam's own
     // launch entry, which discards our arguments.
     if steam {

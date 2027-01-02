@@ -2,6 +2,27 @@
 ---
 <br>
 
+# Version 1.10.1 Release
+
+## What's Changed
+
+### Servers
+- Remote profiles can have a File list link, currently just in Tahiti's `approved-files.json` format. The Profile card then names any Jarvis, plugin or UI (`.gfx`) files that are missing or different from the server's, with a button to its download page.
+  - Multiverse only compares the files. It never downloads or installs them.
+- The Manifest link moved from the Profile card to Edit Server, next to the File list link. Links you already have saved in profiles are kept.
+- Server Links can include the file list with `&files=...`. Pasting one into an existing profile in Edit Server keeps its email and password.
+
+### Launch
+- For servers with a Manifest or File list link, Launch asks first when your files don't match the server's list, or when `Calligraphy.sip` or `mu_cdata.sip` aren't the game's originals.
+- If you install or update Jarvis by hand with Multiverse open, the Profile card now notices when you switch back to the launcher.
+- The game now starts in its own folder instead of Multiverse's, the same as when you open it from a normal shortcut.
+
+### Jarvis
+- Updating Jarvis now warns that servers can refuse a version they haven't approved.
+
+<br>
+
+---
 # Version 1.10.0 Release
 
 ## What's Changed

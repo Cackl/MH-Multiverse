@@ -82,6 +82,43 @@ fn saving_a_pak_leaves_only_the_pak() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
+#[test]
+fn server_files_are_compared_with_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("UnrealEngine3/Binaries/Win64/Plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::write(plugins.join("../dinput8.dll"), b"jarvis").unwrap();
+    std::fs::write(plugins.join("A.dll"), b"old").unwrap();
+    let hash = |b: &[u8]| crate::jarvis::sha256_of(b).to_uppercase();
+    let file = |path: &str, b: &[u8], kind: &str| format!(r#"{{"Path":"{path}","Sha256":"{}","Kind":"{kind}"}}"#, hash(b));
+    let w = "UnrealEngine3/Binaries/Win64";
+    let list = |files: &[String], package: &[String], page: &str| {
+        format!(r#"{{"ListVersion":1,"DownloadPage":"{page}","Files":[{}],"Package":{{"Files":[{}]}}}}"#, files.join(","), package.join(","))
+    };
+    let run = |files: &[String], package: &[String]| compare_files(&list(files, package, "https://example.com/r"), dir.path()).map(|s| s.outdated);
+
+    let jarvis = file(&format!("{w}/dinput8.dll"), b"jarvis", "Jarvis");
+    let a_new = file(&format!("{w}/Plugins/A.dll"), b"new", "Plugin");
+    let a_old = file(&format!("{w}/Plugins/A.dll"), b"old", "Plugin");
+    let missing = file(&format!("{w}/Plugins/B.dll"), b"b", "Plugin");
+    assert_eq!(run(&[jarvis.clone(), a_new.clone()], &[]).unwrap(), ["A.dll"]);
+    assert!(run(&[jarvis.clone(), a_new, a_old], &[]).unwrap().is_empty(), "any allowed version will do");
+    assert!(run(&[jarvis.clone(), missing.clone()], &[]).unwrap().is_empty(), "may be optional");
+    assert_eq!(run(&[jarvis.clone(), missing.clone()], &[missing]).unwrap(), ["B.dll"]);
+
+    // Game files and paths outside the server's folders are left alone.
+    let others = [file("Data/Game/Calligraphy.sip", b"x", "Game"), file("//evil/share/a.dll", b"x", "Jarvis"), file(&format!("{w}/Plugins/../../x.dll"), b"x", "Jarvis")];
+    assert!(run(&others, &[]).unwrap_err().contains("no Jarvis or plugin"));
+    assert!(compare_files("<html>", dir.path()).unwrap_err().contains("can't be read"));
+    assert!(compare_files(r#"{"ListVersion":2,"Files":[]}"#, dir.path()).unwrap_err().contains("version 2"));
+
+    let page = |p: &str| compare_files(&list(&[jarvis.clone()], &[], p), dir.path()).unwrap().page;
+    assert_eq!(page("https://example.com/r").as_deref(), Some("https://example.com/r"));
+    for bad in ["", "file:///C:/x.exe", "http://example.com/", "https://github.com@evil.example/"] {
+        assert_eq!(page(bad), None, "{bad}");
+    }
+}
+
 /// Debug only, since release builds refuse http.
 #[cfg(debug_assertions)]
 #[test]

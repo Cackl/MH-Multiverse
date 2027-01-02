@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, changedDataPrompt, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -88,6 +88,32 @@ describe('manifestState', () => {
   })
 })
 
+describe('serverFilesLabel', () => {
+  it('names a few files and counts many', () => {
+    const s = (outdated: string[]) => serverFilesLabel({ outdated, page: null, site: '' })
+    expect(s([])).toEqual({ text: 'Up to date', warn: false })
+    expect(s(['a.dll', 'b.dll'])).toEqual({ text: 'Missing or different: a.dll, b.dll', warn: true })
+    expect(s(['a', 'b', 'c', 'd']).text).toBe('Missing or different: 4 files')
+  })
+})
+
+describe('serverFilesPrompt', () => {
+  it('names each file, the server and its download page', () => {
+    const s = { outdated: ['dinput8.dll', 'TbuePlugin.dll'], page: 'https://example.com/r', site: 'example.com' }
+    expect(serverFilesPrompt(s, 'Tahiti').message).toBe(
+      "Missing or different from Tahiti's list:\n- `dinput8.dll`\n- `TbuePlugin.dll`\n\nThe server may refuse your login. Its files are at `https://example.com/r`")
+    expect(serverFilesPrompt({ ...s, page: null }, 'Tahiti').message).toMatch(/refuse your login\.$/)
+  })
+})
+
+describe('changedDataPrompt', () => {
+  it('names the files and the server', () => {
+    const p = changedDataPrompt(['Calligraphy.sip'], 'Tahiti')
+    expect(p.message).toMatch(/^Not the game's original files:\n- `Calligraphy\.sip`\n\nTahiti may refuse your login\./)
+    expect(p.message).not.toMatch(/[;\u2014]/)
+  })
+})
+
 describe('gameFilesPrompt', () => {
   it('lists new and changed files apart, with what each one is', () => {
     const one = gameFilesPrompt([{ file: 'dinput8.dll', sha256: 'a', changed: false, note: 'labelled Jarvis 1.0.0-96ff754' }])
@@ -116,6 +142,7 @@ describe('jarvisInstallPrompt', () => {
     expect(p.message).not.toMatch(/[;\u2014]/)
     const update = jarvisInstallPrompt(r, 'C:/g/x.exe', true)
     expect(update.title).toBe('Update Jarvis to 1.0.0?')
-    expect(update.note).toBe("If your Jarvis came from a server's own download, this replaces it with Crypto137's version.")
+    expect(update.note).toBe("Some servers only accept certain Jarvis versions. Check that your server accepts 1.0.0 before updating.")
+    expect(update.note).not.toMatch(/[;\u2014]/)
   })
 })

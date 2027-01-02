@@ -41,7 +41,7 @@ export function jarvisInstallPrompt(r: JarvisRelease, gameExe: string, replacing
     title: replacing ? `Update Jarvis to ${r.latest}?` : `Install Jarvis ${r.latest}?`,
     message: `Downloads Jarvis ${r.latest} (${formatSize(r.size)}) from \`https://github.com/Crypto137/Jarvis\` and checks it against GitHub's sha256.\n\n` +
       `${replacing ? 'Replaces' : 'Puts'} \`dinput8.dll\` in \`${folder}\``,
-    note: replacing ? "If your Jarvis came from a server's own download, this replaces it with Crypto137's version." : undefined,
+    note: replacing ? `Some servers only accept certain Jarvis versions. Check that your server accepts ${r.latest} before updating.` : undefined,
   }
 }
 
@@ -91,6 +91,42 @@ export function manifestState(c: PakCheck): { text: string, warn: boolean, downl
   if (c.current) return { text: `${c.file} from ${c.site} is up to date`, warn: false, download: false }
   if (c.have === null) return { text: `${c.file} isn't downloaded`, warn: true, download: true }
   return { text: `${c.site} has a new ${c.file}`, warn: true, download: true }
+}
+
+/** What `check_server_files` returns for a server that lists its Jarvis, plugins and screens. */
+export interface ServerFiles {
+  outdated: string[]
+  page: string | null
+  site: string
+}
+
+/** The Server files row. */
+export function serverFilesLabel(s: ServerFiles): { text: string, warn: boolean } {
+  if (!s.outdated.length) return { text: 'Up to date', warn: false }
+  const names = s.outdated.length > 3 ? `${s.outdated.length} files` : s.outdated.join(', ')
+  return { text: `Missing or different: ${names}`, warn: true }
+}
+
+/** The question before a launch with files that don't match the server's list. */
+export function serverFilesPrompt(s: ServerFiles, server: string): { title: string, message: string, okLabel: string, cancelLabel: string } {
+  return {
+    title: 'Launch with different files?',
+    message: `Missing or different from ${server}'s list:\n${s.outdated.map(f => `- \`${f}\``).join('\n')}\n\n` +
+      `The server may refuse your login.${s.page ? ` Its files are at \`${s.page}\`` : ''}`,
+    okLabel: 'Launch anyway',
+    cancelLabel: 'Cancel',
+  }
+}
+
+/** The question before a launch with Calligraphy.sip or mu_cdata.sip edited. */
+export function changedDataPrompt(files: string[], server: string): { title: string, message: string, okLabel: string, cancelLabel: string } {
+  return {
+    title: 'Launch with changed game data?',
+    message: `Not the game's original files:\n${files.map(f => `- \`${f}\``).join('\n')}\n\n` +
+      `${server} may refuse your login. To restore them on Steam, verify the game's files. Otherwise copy them from a clean install.`,
+    okLabel: 'Launch anyway',
+    cancelLabel: 'Cancel',
+  }
 }
 
 /** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */
