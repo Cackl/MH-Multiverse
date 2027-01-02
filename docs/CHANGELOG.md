@@ -15,6 +15,7 @@
 ### Launch
 - For servers with a Manifest or File list link, Launch asks first when your files don't match the server's list, or when `Calligraphy.sip` or `mu_cdata.sip` aren't the game's originals.
 - The Profile card notices a Jarvis you installed by hand when you switch back to Multiverse.
+- The game now starts in its own folder instead of Multiverse's.
 
 ### Jarvis
 - Updating Jarvis now warns that servers can refuse a version they haven't approved.
