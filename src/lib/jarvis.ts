@@ -118,6 +118,17 @@ export function serverFilesPrompt(s: ServerFiles, server: string): { title: stri
   }
 }
 
+/** The question before a launch with Calligraphy.sip or mu_cdata.sip edited. */
+export function changedDataPrompt(files: string[], server: string): { title: string, message: string, okLabel: string, cancelLabel: string } {
+  return {
+    title: 'Launch with changed game data?',
+    message: `Not the game's original files:\n${files.map(f => `- \`${f}\``).join('\n')}\n\n` +
+      `${server} may refuse your login. To restore them on Steam, verify the game's files. Otherwise copy them from a clean install.`,
+    okLabel: 'Launch anyway',
+    cancelLabel: 'Cancel',
+  }
+}
+
 /** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */
 export const ADD_PAK = 'add-file'
 

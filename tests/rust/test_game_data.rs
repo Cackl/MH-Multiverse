@@ -22,6 +22,18 @@ fn copies_only_the_missing_files_and_keeps_the_rest() {
 }
 
 #[test]
+fn names_the_files_that_are_not_the_originals() {
+    let dir = tempfile::tempdir().unwrap();
+    for f in FILES {
+        std::fs::write(dir.path().join(f), f).unwrap();
+    }
+    let originals = FILES.map(|f| (f.len() as u64, crc32fast::hash(f.as_bytes())));
+    assert!(changed_in(dir.path(), originals).is_empty());
+    std::fs::write(dir.path().join("mu_cdata.sip"), "mu_cdata.siq").unwrap();
+    assert_eq!(changed_in(dir.path(), originals), ["mu_cdata.sip"], "same size, other contents");
+}
+
+#[test]
 fn creates_the_server_folder_and_finds_the_client_data_above_the_exe() {
     let client = tempfile::tempdir().unwrap();
     let data = client.path().join("Data").join("Game");

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, changedDataPrompt, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -103,6 +103,14 @@ describe('serverFilesPrompt', () => {
     expect(serverFilesPrompt(s, 'Tahiti').message).toBe(
       "Missing or different from Tahiti's list:\n- `dinput8.dll`\n- `TbuePlugin.dll`\n\nThe server may refuse your login. Its files are at `https://example.com/r`")
     expect(serverFilesPrompt({ ...s, page: null }, 'Tahiti').message).toMatch(/refuse your login\.$/)
+  })
+})
+
+describe('changedDataPrompt', () => {
+  it('names the files and the server', () => {
+    const p = changedDataPrompt(['Calligraphy.sip'], 'Tahiti')
+    expect(p.message).toMatch(/^Not the game's original files:\n- `Calligraphy\.sip`\n\nTahiti may refuse your login\./)
+    expect(p.message).not.toMatch(/[;\u2014]/)
   })
 })
 

@@ -150,7 +150,8 @@ fn check_pak(data: &[u8], r: &Remote) -> Result<(), String> {
     Ok(())
 }
 
-fn local_copy(path: &Path) -> Option<(u64, u32)> {
+/// A file's size and CRC32.
+pub(crate) fn local_copy(path: &Path) -> Option<(u64, u32)> {
     let bytes = std::fs::read(path).ok()?;
     Some((bytes.len() as u64, crc32fast::hash(&bytes)))
 }

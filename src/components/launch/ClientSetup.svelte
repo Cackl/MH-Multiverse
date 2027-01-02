@@ -13,7 +13,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisStatus, type PakCheck, type ServerFiles } from '../../lib/jarvis'
+  import { ADD_PAK, changedDataPrompt, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisStatus, type PakCheck, type ServerFiles } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -123,13 +123,19 @@
     }
   }
 
-  /** Run by Launch. Checks the server's links again, asks about files that don't match, then asks to download a
+  /** Run by Launch. Checks the server's links again, asks about changed game data and files that don't match, then asks to download a
    *  different pak. Returns false to stop the launch. A link that can't be read doesn't stop it, unless there is
    *  no pak to launch with. */
   export async function beforeLaunch(): Promise<boolean> {
     // launch_game refuses this one and says what's wrong with Jarvis.
     if (manifestOn && !hasJarvis) return true
-    await Promise.all([checkServerFiles(filesKey), checkManifest()])
+    const [changed] = await Promise.all([
+      // Only for a server with a link, since others may not mind edited game data.
+      manifestOn || filesOn ? invoke<string[]>('changed_game_data', { gameExe }).catch(() => []) : [],
+      checkServerFiles(filesKey),
+      checkManifest(),
+    ])
+    if (changed.length && !await askConfirm(changedDataPrompt(changed, server.name))) return false
     if (filesOn && serverFiles?.outdated.length && !await askConfirm(serverFilesPrompt(serverFiles, server.name))) return false
     if (!manifestOn) return true
     if (!check) return false

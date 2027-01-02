@@ -351,6 +351,7 @@ The stdout reader additionally calls `parse_player_log_event` on every line (reg
 | `detect_client_version` | `game_exe: String` | `Option<String>` | `1.48` / `1.52` / `1.53` from the exe's file version (`versions.rs`) |
 | `detect_server_version` | `server_exe: String` | `Option<String>` | Same, from the version string in `MHServerEmu.dll` |
 | `missing_game_data` | `server_exe: String` | `Vec<String>` | Which of `Calligraphy.sip` and `mu_cdata.sip` the server's `Data/Game` lacks (`game_data.rs`) |
+| `changed_game_data` | `game_exe: String` | `Vec<String>` | Which of the client's two files differ in size or CRC32 from that version's originals (`ORIGINALS`). Launch asks about them when the profile has a manifest or file list link |
 | `get_client_dir` | `game_exe: String` | `String` | Return the client's root folder (above `Data/Game`), or the exe's own folder when that isn't found |
 | `copy_game_data` | `game_exe, server_exe` | `Vec<String>` | Copies the missing ones from the client's `Data/Game` (searched up from the game exe) through a `.part` file, never replacing one that is there. Returns the files copied |
 | `set_shutdown_config` | `shutdown: ShutdownConfig` | `()` | Set shutdown delay and broadcast message |

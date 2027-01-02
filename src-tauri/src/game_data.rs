@@ -5,6 +5,14 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const FILES: [&str; 2] = ["Calligraphy.sip", "mu_cdata.sip"];
 
+/// Size and CRC32 of each client's original `FILES`, in that order. Jarvis sends the CRC32s at login, so these
+/// are what a server compares. Game builds never change, so this list doesn't either.
+const ORIGINALS: [(&str, [(u64, u32); 2]); 3] = [
+    ("1.48", [(41_904_297, 0x404d2b51), (26_507_218, 0xf9e199e1)]),
+    ("1.52", [(47_001_699, 0xfefad0a7), (27_831_934, 0x3acc38d0)]),
+    ("1.53", [(50_011_662, 0x7bf3d7c8), (28_488_519, 0x8a92dc5d)]),
+];
+
 /// The files missing from a Data/Game folder.
 fn missing_in(game_dir: &Path) -> Vec<&'static str> {
     FILES.into_iter().filter(|f| !game_dir.join(f).is_file()).collect()
@@ -37,6 +45,23 @@ pub(crate) fn client_game_dir(game_exe: &str) -> Option<PathBuf> {
         .take(5)
         .map(|d| d.join("Data").join("Game"))
         .find(|d| missing_in(d).is_empty())
+}
+
+/// The files in `game_dir` that don't match `originals`.
+fn changed_in(game_dir: &Path, originals: [(u64, u32); 2]) -> Vec<&'static str> {
+    FILES.into_iter().zip(originals).filter(|(f, o)| crate::pak_manifest::local_copy(&game_dir.join(f)) != Some(*o)).map(|(f, _)| f).collect()
+}
+
+/// Which of the client's `FILES` aren't the game's originals. None for a client version we don't know.
+#[tauri::command]
+pub async fn changed_game_data(game_exe: String) -> Result<Vec<&'static str>, String> {
+    tokio::task::spawn_blocking(move || {
+        let version = crate::versions::client_version(&game_exe);
+        let originals = ORIGINALS.iter().find(|(v, _)| Some(*v) == version).map(|(_, o)| *o);
+        client_game_dir(&game_exe).zip(originals).map_or_else(Vec::new, |(dir, o)| changed_in(&dir, o))
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// The client's root folder, which holds Data and UnrealEngine3. The exe's own folder when Data/Game isn't found.
