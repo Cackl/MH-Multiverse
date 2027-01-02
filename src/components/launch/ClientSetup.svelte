@@ -13,7 +13,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, withFirstPak, type JarvisStatus, type PakCheck, type ServerFiles } from '../../lib/jarvis'
+  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisStatus, type PakCheck, type ServerFiles } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -123,11 +123,15 @@
     }
   }
 
-  /** Run by Launch. When the manifest has a different pak, asks to download it first. Returns false to stop the launch.
-   *  A manifest that can't be read doesn't stop it while there is a copy to launch with. */
+  /** Run by Launch. Checks the server's links again, asks about files that don't match, then asks to download a
+   *  different pak. Returns false to stop the launch. A link that can't be read doesn't stop it, unless there is
+   *  no pak to launch with. */
   export async function beforeLaunch(): Promise<boolean> {
-    if (!manifestOn || !hasJarvis) return true
-    await checkManifest()
+    // launch_game refuses this one and says what's wrong with Jarvis.
+    if (manifestOn && !hasJarvis) return true
+    await Promise.all([checkServerFiles(filesKey), checkManifest()])
+    if (filesOn && serverFiles?.outdated.length && !await askConfirm(serverFilesPrompt(serverFiles, server.name))) return false
+    if (!manifestOn) return true
     if (!check) return false
     // The card already says Launch uses the copy you have.
     if (check.error) return check.have !== null
@@ -174,7 +178,7 @@
 </script>
 
 <!-- The player may be back from installing the files. -->
-<svelte:window on:focus={() => { if (filesError || serverFiles?.outdated.length) checkServerFiles(filesKey) }} />
+<svelte:window on:focus={() => { read(gameExe); if (filesError || serverFiles?.outdated.length) checkServerFiles(filesKey) }} />
 
 <div>
 <div class="subsection-title">Profile</div>

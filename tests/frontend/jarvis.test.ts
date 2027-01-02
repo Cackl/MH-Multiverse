@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, serverFilesPrompt, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -94,6 +94,15 @@ describe('serverFilesLabel', () => {
     expect(s([])).toEqual({ text: 'Up to date', warn: false })
     expect(s(['a.dll', 'b.dll'])).toEqual({ text: 'Missing or different: a.dll, b.dll', warn: true })
     expect(s(['a', 'b', 'c', 'd']).text).toBe('Missing or different: 4 files')
+  })
+})
+
+describe('serverFilesPrompt', () => {
+  it('names each file, the server and its download page', () => {
+    const s = { outdated: ['dinput8.dll', 'TbuePlugin.dll'], page: 'https://example.com/r', site: 'example.com' }
+    expect(serverFilesPrompt(s, 'Tahiti').message).toBe(
+      "Missing or different from Tahiti's list:\n- `dinput8.dll`\n- `TbuePlugin.dll`\n\nThe server may refuse your login. Its files are at `https://example.com/r`")
+    expect(serverFilesPrompt({ ...s, page: null }, 'Tahiti').message).toMatch(/refuse your login\.$/)
   })
 })
 

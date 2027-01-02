@@ -107,6 +107,17 @@ export function serverFilesLabel(s: ServerFiles): { text: string, warn: boolean 
   return { text: `Missing or different: ${names}`, warn: true }
 }
 
+/** The question before a launch with files that don't match the server's list. */
+export function serverFilesPrompt(s: ServerFiles, server: string): { title: string, message: string, okLabel: string, cancelLabel: string } {
+  return {
+    title: 'Launch with different files?',
+    message: `Missing or different from ${server}'s list:\n${s.outdated.map(f => `- \`${f}\``).join('\n')}\n\n` +
+      `The server may refuse your login.${s.page ? ` Its files are at \`${s.page}\`` : ''}`,
+    okLabel: 'Launch anyway',
+    cancelLabel: 'Cancel',
+  }
+}
+
 /** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */
 export const ADD_PAK = 'add-file'
 
