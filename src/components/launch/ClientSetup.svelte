@@ -241,7 +241,7 @@
       <div class="row-text">
         <span class="name-line">
           <span class="row-name">Server files</span>
-          <button class="info-btn" aria-label="About Server files" use:tip={"Jarvis, plugins and screens this server lists. Multiverse only compares them with yours and never downloads them. Check that the server announced an update before you install one."}>?</button>
+          <button class="info-btn" aria-label="About Server files" use:tip={"Checks that your Jarvis and plugin files match the server's. Multiverse doesn't download these, so get updates from the server's page."}>?</button>
         </span>
         {#if filesError}<span class="row-desc warn">{filesError}</span>
         {:else if sf?.warn}<span class="row-desc warn">{sf.text}</span>{/if}
