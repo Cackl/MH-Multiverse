@@ -41,7 +41,7 @@ export function jarvisInstallPrompt(r: JarvisRelease, gameExe: string, replacing
     title: replacing ? `Update Jarvis to ${r.latest}?` : `Install Jarvis ${r.latest}?`,
     message: `Downloads Jarvis ${r.latest} (${formatSize(r.size)}) from \`https://github.com/Crypto137/Jarvis\` and checks it against GitHub's sha256.\n\n` +
       `${replacing ? 'Replaces' : 'Puts'} \`dinput8.dll\` in \`${folder}\``,
-    note: replacing ? "If your Jarvis came from a server's own download, this replaces it with Crypto137's version." : undefined,
+    note: replacing ? `Some servers only accept certain Jarvis versions. Check that your server accepts ${r.latest} before updating.` : undefined,
   }
 }
 

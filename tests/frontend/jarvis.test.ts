@@ -142,6 +142,7 @@ describe('jarvisInstallPrompt', () => {
     expect(p.message).not.toMatch(/[;\u2014]/)
     const update = jarvisInstallPrompt(r, 'C:/g/x.exe', true)
     expect(update.title).toBe('Update Jarvis to 1.0.0?')
-    expect(update.note).toBe("If your Jarvis came from a server's own download, this replaces it with Crypto137's version.")
+    expect(update.note).toBe("Some servers only accept certain Jarvis versions. Check that your server accepts 1.0.0 before updating.")
+    expect(update.note).not.toMatch(/[;\u2014]/)
   })
 })
