@@ -1,6 +1,6 @@
 // Pasting into Host / IP in Add Server. A website or SiteConfig URL becomes its host (and HTTPS from the
 // scheme), and a mhmultiverse://add-server?name=&host=&https=1 link fills in host, HTTPS, name, client version
-// and pak manifest link. Only name, host, https, version and manifest are read from a link. Email, password and
+// pak manifest link and file list link. Only name, host, https, version, manifest and files are read from a link. Email, password and
 // anything else are ignored.
 
 export interface PastedHost {
@@ -11,6 +11,8 @@ export interface PastedHost {
   version?: string
   /** Pak manifest link from a server link, HTTPS only. */
   manifest?: string
+  /** File list link from a server link, HTTPS only. */
+  files?: string
 }
 
 const HOST_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/
@@ -33,12 +35,14 @@ export function parsePastedHost(text: string): PastedHost | null {
     const name = (url.searchParams.get('name') ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, MAX_NAME)
     const version = url.searchParams.get('version') ?? ''
     const manifest = (url.searchParams.get('manifest') ?? '').trim()
+    const files = (url.searchParams.get('files') ?? '').trim()
     return {
       host,
       https: ['1', 'true'].includes(url.searchParams.get('https') ?? ''),
       ...(name && { name }),
       ...(VERSIONS.includes(version) && { version }),
-      ...(isManifestLink(manifest) && { manifest }),
+      ...(isHttpsLink(manifest) && { manifest }),
+      ...(isHttpsLink(files) && { files }),
     }
   }
   if (scheme && scheme !== 'http:' && scheme !== 'https:') return null
@@ -47,7 +51,7 @@ export function parsePastedHost(text: string): PastedHost | null {
   return scheme ? { host: url.host, https: scheme === 'https:' } : { host: url.host }
 }
 
-function isManifestLink(link: string): boolean {
+function isHttpsLink(link: string): boolean {
   if (link.length > 2048 || /[\p{Cc}\p{Cf}\s]/u.test(link)) return false
   try { return new URL(link).protocol === 'https:' } catch { return false }
 }

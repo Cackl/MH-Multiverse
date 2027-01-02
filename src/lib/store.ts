@@ -407,6 +407,8 @@ export interface Server {
   patch_paks?: string[]
   /** A pak manifest link from the server owner. When set, the patch pak comes from it. */
   manifest_url?: string
+  /** A link to the server's list of its Jarvis, plugin and screen files. Compared only, never downloaded from. */
+  files_url?: string
   /** Encrypted, never the password itself. Only read to tell whether one is saved. */
   password_enc?: string
 }

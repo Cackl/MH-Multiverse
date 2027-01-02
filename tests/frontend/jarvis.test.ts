@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
+import { ADD_PAK, downloadOnce, formatSize, gameFilesPrompt, jarvisInstallPrompt, jarvisAction, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, withFirstPak, type JarvisRelease, type PakCheck } from '../../src/lib/jarvis'
 
 describe('jarvisLabel', () => {
   it('warns only when Jarvis will not run in this client', () => {
@@ -85,6 +85,15 @@ describe('manifestState', () => {
   it('says Launch keeps the old copy when the manifest is unreachable', () => {
     expect(manifestState({ ...c, error: "Can't reach example.com." }).download).toBe(false)
     expect(manifestState({ ...c, have: 5, error: "Can't reach example.com." }).text).toBe("Can't reach example.com. Launch uses the copy you have.")
+  })
+})
+
+describe('serverFilesLabel', () => {
+  it('names a few files and counts many', () => {
+    const s = (outdated: string[]) => serverFilesLabel({ outdated, page: null, site: '' })
+    expect(s([])).toEqual({ text: 'Up to date', warn: false })
+    expect(s(['a.dll', 'b.dll'])).toEqual({ text: 'Missing or different: a.dll, b.dll', warn: true })
+    expect(s(['a', 'b', 'c', 'd']).text).toBe('Missing or different: 4 files')
   })
 })
 

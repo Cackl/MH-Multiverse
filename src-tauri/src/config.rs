@@ -144,6 +144,10 @@ pub struct Server {
     /// under a name of its own, and `patch_paks` is kept for when the link is removed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub manifest_url: String,
+    /// A link to the server's list of its Jarvis, plugin and screen files. Only compared with the
+    /// player's files, never downloaded from.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub files_url: String,
 }
 
 /// A client and server pair the user can switch to. The active one is copied into
@@ -604,8 +608,10 @@ pub fn upsert_server(
     server: Server,
     password: String,
 ) -> Result<AppConfig, String> {
-    if !server.manifest_url.is_empty() {
-        crate::pak_manifest::check_link(&server.manifest_url)?;
+    for link in [&server.manifest_url, &server.files_url] {
+        if !link.is_empty() {
+            crate::pak_manifest::check_link(link)?;
+        }
     }
     let mut config = load_config(&app);
 

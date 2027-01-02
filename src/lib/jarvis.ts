@@ -93,6 +93,20 @@ export function manifestState(c: PakCheck): { text: string, warn: boolean, downl
   return { text: `${c.site} has a new ${c.file}`, warn: true, download: true }
 }
 
+/** What `check_server_files` returns for a server that lists its Jarvis, plugins and screens. */
+export interface ServerFiles {
+  outdated: string[]
+  page: string | null
+  site: string
+}
+
+/** The Server files row. */
+export function serverFilesLabel(s: ServerFiles): { text: string, warn: boolean } {
+  if (!s.outdated.length) return { text: 'Up to date', warn: false }
+  const names = s.outdated.length > 3 ? `${s.outdated.length} files` : s.outdated.join(', ')
+  return { text: `Missing or different: ${names}`, warn: true }
+}
+
 /** The patch pak dropdown's value for "Add a file...". Can't clash with a pak, which must end in .sip. */
 export const ADD_PAK = 'add-file'
 

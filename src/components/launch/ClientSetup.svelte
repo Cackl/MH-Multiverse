@@ -10,9 +10,10 @@
   // that install, and the patch pak Jarvis loads for it.
   import { invoke } from '@tauri-apps/api/core'
   import { open } from '@tauri-apps/plugin-dialog'
+  import { openUrl } from '@tauri-apps/plugin-opener'
   import { appConfig, upsertServer, askConfirm, gameRunning, type Server } from '../../lib/store'
   import { tip } from '../../lib/tooltip'
-  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, withFirstPak, type JarvisStatus, type PakCheck } from '../../lib/jarvis'
+  import { ADD_PAK, downloadOnce, formatSize, jarvisLabel, manifestState, pakDownloads, pakOptions, serverFilesLabel, withFirstPak, type JarvisStatus, type PakCheck, type ServerFiles } from '../../lib/jarvis'
   import Dropdown from '../Dropdown.svelte'
 
   export let server: Server
@@ -53,7 +54,6 @@
   $: pak = server.patch_paks?.[0] ?? ''
 
   // ── Manifest link: the server's patch pak comes from its owner's pak manifest ──
-  let manifestDraft = server.manifest_url ?? ''
   let check: PakCheck | null = null
   let checking = false
   $: manifestOn = !server.is_local && !!server.manifest_url
@@ -80,12 +80,29 @@
   $: if (hasJarvis) checkManifest(pakKey)
   $: launchBlock = downloading ? 'Downloading the patch pak' : manifestOn && hasJarvis && check && check.have === null ? `Download ${check.file || 'the patch pak'} first` : ''
 
-  async function saveLink() {
-    const url = manifestDraft.trim()
-    if (url === (server.manifest_url ?? '')) return
-    check = null
-    await save({ manifest_url: url })
+  // ── Server files: compares Jarvis and plugins with the server's list. Never downloads them. ──
+  let serverFiles: ServerFiles | null = null
+  let filesError = ''
+  $: filesOn = !server.is_local && !!server.files_url && !!gameExe
+  $: filesKey = `${server.files_url ?? ''}|${gameExe}`
+  async function checkServerFiles(key: string) {
+    if (!filesOn) return
+    let found: ServerFiles | null = null, problem = ''
+    try {
+      found = await invoke<ServerFiles>('check_server_files', { link: server.files_url, gameExe })
+    } catch (e) {
+      problem = String(e)
+    }
+    if (key !== filesKey) return
+    serverFiles = found
+    filesError = problem
   }
+  function startFilesCheck(key: string) {
+    serverFiles = null
+    filesError = ''
+    checkServerFiles(key)
+  }
+  $: startFilesCheck(filesKey)
 
   async function downloadPak(): Promise<boolean> {
     if (!check) return false
@@ -112,7 +129,7 @@
     if (!manifestOn || !hasJarvis) return true
     await checkManifest()
     if (!check) return false
-    // The Manifest row already says Launch uses the copy you have.
+    // The card already says Launch uses the copy you have.
     if (check.error) return check.have !== null
     if (check.current) return true
     const sizes = check.have === null ? `It's ${formatSize(check.size)}.` : `Your copy is ${formatSize(check.have)}. The new one is ${formatSize(check.size)}.`
@@ -155,6 +172,9 @@
     }
   }
 </script>
+
+<!-- The player may be back from installing the files. -->
+<svelte:window on:focus={() => { if (filesError || serverFiles?.outdated.length) checkServerFiles(filesKey) }} />
 
 <div>
 <div class="subsection-title">Profile</div>
@@ -204,18 +224,27 @@
     </div>
   {/if}
 
-  {#if !server.is_local && (hasJarvis || server.manifest_url)}
+  {#if filesOn}
+    {@const sf = serverFiles ? serverFilesLabel(serverFiles) : null}
+    {@const page = serverFiles?.page}
     <div class="row">
       <div class="row-text">
         <span class="name-line">
-          <span class="row-name">Manifest link</span>
-          <button class="info-btn" aria-label="About Manifest link" use:tip={'A link from the server that lists its patch pak. Multiverse uses it to check your pak is current, and asks before any download.'}>?</button>
+          <span class="row-name">Server files</span>
+          <button class="info-btn" aria-label="About Server files" use:tip={"Jarvis, plugins and screens this server lists. Multiverse only compares them with yours and never downloads them. Check that the server announced an update before you install one."}>?</button>
         </span>
+        {#if filesError}<span class="row-desc warn">{filesError}</span>
+        {:else if sf?.warn}<span class="row-desc warn">{sf.text}</span>{/if}
       </div>
-      <div class="row-control wide">
-        <input type="text" aria-label="Manifest link" placeholder="https://.../pak-manifest.json" spellcheck="false"
-          bind:value={manifestDraft} on:change={saveLink} />
-      </div>
+      {#if filesError}
+        <button class="btn btn-sm btn-outline" on:click={() => startFilesCheck(filesKey)}>Check again</button>
+      {:else if !sf}
+        <span class="row-value">Checking</span>
+      {:else if !sf.warn}
+        <span class="row-value">{sf.text}</span>
+      {:else if page}
+        <button class="btn btn-sm btn-outline" use:tip={page} on:click={() => openUrl(page)}>Open {serverFiles?.site}</button>
+      {/if}
     </div>
   {/if}
 
@@ -311,8 +340,6 @@
   .name-line { display: flex; flex-direction: row; align-items: center; gap: 6px; }
   .name-line .info-btn { display: inline-flex; }
   .row-control { width: 220px; flex-shrink: 0; }
-  .row-control.wide { width: 320px; flex-shrink: 1; min-width: 0; }
-  .row-control input { width: 100%; }
   .warn { color: var(--amber); }
   .setup-error {
     margin: 0 14px 12px;

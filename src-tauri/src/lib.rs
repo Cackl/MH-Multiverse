@@ -200,6 +200,7 @@ pub fn run() {
             jarvis::list_patch_paks,
             pak_manifest::check_pak_manifest,
             pak_manifest::download_manifest_pak,
+            pak_manifest::check_server_files,
             jarvis::add_patch_pak,
             config::set_console_presets,
             config::set_advanced_data,

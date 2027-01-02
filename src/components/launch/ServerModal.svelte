@@ -29,8 +29,9 @@
 
   // ── Pasting into Host: a URL or server link fills Host, Use HTTPS and an empty Name ──
   let pasteError = ''
-  // A server link can carry a pak manifest link. It's edited in the client setup card.
+  // A server link can carry both of these too.
   let manifestUrl = server?.manifest_url ?? ''
+  let filesUrl = server?.files_url ?? ''
   let versionNote = ''
   function applyPastedHost(text: string): boolean {
     const p = parsePastedHost(text)
@@ -39,6 +40,7 @@
     if (p.https !== undefined) useHttps = p.https
     if (p.name && !name.trim()) name = p.name
     if (p.manifest) manifestUrl = p.manifest
+    if (p.files) filesUrl = p.files
     pasteError = versionNote = ''
     if (p.version) {
       const match = $appConfig.linked.find(l => l.version === p.version)
@@ -118,7 +120,8 @@
         linked_id: linkedId,
         start_server: isLocal && startServer,
         patch_paks: server?.patch_paks ?? [],
-        manifest_url: manifestUrl,
+        manifest_url: manifestUrl.trim(),
+        files_url: filesUrl.trim(),
       }
       await upsertServer(entry, password)
       if (acctWarning) { acctMsg = ''; return }
@@ -653,7 +656,7 @@
               <button
                 class="info-btn"
                 type="button"
-                use:tip={'Hostname or IP address. Include a port as hostname:port if not on standard 80/443. Pasting a website URL or server link fills in the host and Use HTTPS.'}
+                use:tip={'Hostname or IP address. Include a port as hostname:port if not on standard 80/443. Pasting a website URL or server link fills in the host and Use HTTPS. A server link can fill in the links below too.'}
                 tabindex="-1"
               >?</button>
             </div>
@@ -761,6 +764,34 @@
             >?</button>
           </label>
           <div class="hint-block">Saving creates this account on your server, starting the server if it isn't running.</div>
+        {/if}
+
+        {#if !isLocal}
+          <div class="subsection-title">Server downloads</div>
+          <div class="form-group">
+            <div class="label-row">
+              <label class="field-label" for="modal-manifest">Manifest link <span class="hint">(optional)</span></label>
+              <button
+                class="info-btn"
+                type="button"
+                use:tip={'A link from the server that lists its patch pak. Multiverse uses it to check your pak is current, and asks before any download.'}
+                tabindex="-1"
+              >?</button>
+            </div>
+            <input id="modal-manifest" type="text" bind:value={manifestUrl} placeholder="https://.../pak-manifest.json" spellcheck="false">
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label class="field-label" for="modal-files">File list link <span class="hint">(optional)</span></label>
+              <button
+                class="info-btn"
+                type="button"
+                use:tip={"A link from the server that lists its Jarvis and plugin files. Multiverse only compares them with yours and never downloads them. Uses Tahiti's approved-files.json format."}
+                tabindex="-1"
+              >?</button>
+            </div>
+            <input id="modal-files" type="text" bind:value={filesUrl} placeholder="https://.../approved-files.json" spellcheck="false">
+          </div>
         {/if}
 
         {#if acctMsg}
