@@ -2,6 +2,19 @@
 ---
 <br>
 
+# Version 1.11.0 Release
+
+## What's Changed
+
+### Servers
+- Remote profiles can have a File list link, in Tahiti's `approved-files.json` format. The Profile card then names any Jarvis, plugin or screen files that are missing or different from the server's, with a button to its download page.
+  - Multiverse only compares the files. It never downloads or installs them.
+- The Manifest link moved from the Profile card to Edit Server, next to the File list link. Saved links are kept.
+- Server Links can include the file list with `&files=...`. Pasting one into an existing profile in Edit Server keeps its email and password.
+
+<br>
+
+---
 # Version 1.10.0 Release
 
 ## What's Changed

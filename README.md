@@ -110,7 +110,7 @@ Neither method removes your settings (like server lists). To fully clean up, als
 - 1.48 and 1.53 clients always launch standalone
 - Custom server builds don't get nightly updates, so your own code isn't overwritten
 - Nightly updates always install their own copy of each file. Your on/off choices are kept, and edits the update replaced can be put back from the Update/Backups pages
-- Server owners can share a Server Link for players to paste into Host / IP in Add Server: `mhmultiverse://add-server?name=...&host=...&https=1&version=...&manifest=...&files=...`
+- Server owners can share a Server Link for players to paste into Host / IP in Add or Edit Server: `mhmultiverse://add-server?name=...&host=...&https=1&version=...&manifest=...&files=...`
 
 ---
 
